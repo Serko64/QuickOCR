@@ -72,8 +72,11 @@ jobs:
       # Unsigniert: ein Apple-Entwicklerkonto ist fuer diesen Workflow nicht
       # vorausgesetzt. Mit gesetzten Secrets SIGN_IDENTITY (+ Notarisierungs-
       # Zugangsdaten fuer notarize.sh) liesse sich das spaeter erweitern.
+      # `bash script.sh` statt `./script.sh`: unabhaengig vom Ausfuehrungs-Bit,
+      # das beim Checkout eines von Windows aus committeten Repos verloren
+      # gehen kann.
       - name: Bauen (PyInstaller)
-        run: ./packaging/macos/build.sh
+        run: bash packaging/macos/build.sh
 
       - name: .app hochladen
         uses: actions/upload-artifact@v4
@@ -135,7 +138,7 @@ jobs:
           # ist. Diese Variable laesst es stattdessen extrahieren und direkt
           # ausfuehren - funktioniert unabhaengig davon.
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: ./packaging/linux/build.sh
+        run: bash packaging/linux/build.sh
 
       - name: Programmverzeichnis hochladen
         uses: actions/upload-artifact@v4
