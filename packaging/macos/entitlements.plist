@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Entitlements fuer die Hardened Runtime.
+
+  Bewusst *ohne* App Sandbox: die Sandbox erlaubt keine systemweiten Carbon-
+  Hotkeys und keinen Aufruf von /usr/sbin/screencapture. Fuer den Direktvertrieb
+  (ausserhalb des App Store) ist Hardened Runtime + Notarisierung der richtige
+  und ausreichende Weg.
+
+  Die drei Einträge sind noetig, weil PyInstaller den Python-Interpreter
+  mitliefert: der laedt Erweiterungsmodule zur Laufzeit nach und legt
+  ausfuehrbaren Speicher an - beides verbietet die Hardened Runtime sonst.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>

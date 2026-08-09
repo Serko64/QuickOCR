@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quickocr"
+version = "1.0.0"
+description = "Lokale OCR-Screenshot-App fuer Windows und macOS (TextSniper-Alternative)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+
+dependencies = [
+    "PySide6>=6.6",
+    "onnxruntime>=1.17",
+    "rapidocr>=3.3,<4.0",
+    "opencv-python-headless>=4.9",
+    "numpy>=1.26",
+    "huggingface-hub>=0.24",
+    "platformdirs>=4.0",
+    "mss>=9.0; sys_platform == 'win32' or sys_platform == 'linux'",
+    "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
+    "python-xlib>=0.33; sys_platform == 'linux'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-qt>=4.4",
+    "Pillow>=10.0",
+    "pyinstaller>=6.5",
+]
+
+[project.gui-scripts]
+quickocr = "quickocr.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+quickocr = ["../../assets/icons/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+markers = [
+    "slow: braucht das echte OCR-Modell (beim ersten Lauf mit Download)",
+]

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=QuickOCR
+Comment=Bildschirmtext erkennen und in die Zwischenablage kopieren (lokal, ohne Cloud)
+Exec=QuickOCR
+Icon=quickocr
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=OCR;Screenshot;Text;Zwischenablage;
+X-GNOME-Autostart-enabled=true

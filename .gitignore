@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Erzeugte Icon-Formate - entstehen aus den SVG-Quellen
+assets/icons/png/
+assets/icons/*.ico
+assets/icons/*.icns
+assets/icons/*.iconset/
+
+.DS_Store
+Thumbs.db
