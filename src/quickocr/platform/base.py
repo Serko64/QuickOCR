@@ -1,8 +1,8 @@
-"""Plattform-Abstraktion: Protokolle plus die plattformneutrale Hotkey-Notation.
+"""Platform abstraction: protocols plus the platform-neutral hotkey notation.
 
-Die konkreten Implementierungen liegen in `platform.windows` bzw.
-`platform.macos`; `platform.factory` waehlt zur Laufzeit aus. Alles oberhalb
-dieser Schicht kennt nur die hier definierten Protokolle.
+The concrete implementations live in `platform.windows`, `platform.macos`,
+and `platform.linux`; `platform.factory` picks one at runtime. Everything
+above this layer only knows the protocols defined here.
 """
 
 from __future__ import annotations
@@ -11,10 +11,20 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 import numpy as np
+from PySide6.QtCore import QCoreApplication
 
 from quickocr.core.geometry import ScreenInfo
 
-#: Kanonische Reihenfolge der Modifier - sorgt fuer stabile, vergleichbare Strings.
+# `QCoreApplication.translate("Hotkey", "...")` instead of a custom tr()
+# wrapper: `pyside6-lupdate` extracts translations by scanning the source
+# code for text patterns, not by executing it. Both the context and the
+# source text need to be literals directly in a recognized call
+# (`translate("Context", "Text")`, `tr("Text")`, `QT_TRANSLATE_NOOP("Context",
+# "Text")`) - a variable as context, or a call that just forwards the text,
+# won't be found. That's why ``"Hotkey"`` appears as a literal multiple times
+# below instead of living in one constant.
+
+#: Canonical modifier order - keeps the resulting strings stable and comparable.
 MODIFIER_ORDER = ("Ctrl", "Alt", "Shift", "Cmd")
 
 _MODIFIER_ALIASES = {
@@ -33,12 +43,12 @@ _MODIFIER_ALIASES = {
 
 
 class HotkeyError(ValueError):
-    """Hotkey-String ist syntaktisch falsch oder nicht registrierbar."""
+    """Hotkey string is syntactically invalid or could not be registered."""
 
 
 @dataclass(frozen=True)
 class Hotkey:
-    """Eine Tastenkombination, unabhaengig von der Plattform-API."""
+    """A keyboard shortcut, independent of the platform API."""
 
     modifiers: frozenset[str]
     key: str
@@ -50,7 +60,7 @@ class Hotkey:
 
     @property
     def display(self) -> str:
-        """Menschenlesbare Form - auf macOS mit den ueblichen Symbolen."""
+        """Human-readable form - with the usual symbols on macOS."""
         import sys
 
         if sys.platform != "darwin":
@@ -61,11 +71,15 @@ class Hotkey:
     @staticmethod
     def parse(text: str) -> "Hotkey":
         if not text or not text.strip():
-            raise HotkeyError("Leere Tastenkombination")
+            raise HotkeyError(QCoreApplication.translate("Hotkey", "Leere Tastenkombination"))
 
         raw = [p.strip() for p in text.replace("-", "+").split("+") if p.strip()]
         if not raw:
-            raise HotkeyError(f"Ungueltige Tastenkombination: {text!r}")
+            raise HotkeyError(
+                QCoreApplication.translate("Hotkey", "Ungueltige Tastenkombination: {0}").format(
+                    repr(text)
+                )
+            )
 
         modifiers: set[str] = set()
         key: str | None = None
@@ -76,21 +90,31 @@ class Hotkey:
             elif key is None:
                 key = part.upper() if len(part) == 1 else part.capitalize()
             else:
-                raise HotkeyError(f"Mehr als eine Haupttaste in {text!r}")
+                raise HotkeyError(
+                    QCoreApplication.translate("Hotkey", "Mehr als eine Haupttaste in {0}").format(
+                        repr(text)
+                    )
+                )
 
         if key is None:
-            raise HotkeyError(f"Keine Haupttaste in {text!r}")
+            raise HotkeyError(
+                QCoreApplication.translate("Hotkey", "Keine Haupttaste in {0}").format(repr(text))
+            )
         if not modifiers:
-            # Ohne Modifier wuerde die Kombination systemweit jede Eingabe
-            # dieser Taste abfangen - das will niemand.
-            raise HotkeyError("Die Tastenkombination braucht mindestens einen Modifier")
+            # Without a modifier, the combination would intercept every
+            # press of that key system-wide - nobody wants that.
+            raise HotkeyError(
+                QCoreApplication.translate(
+                    "Hotkey", "Die Tastenkombination braucht mindestens einen Modifier"
+                )
+            )
 
         return Hotkey(modifiers=frozenset(modifiers), key=key)
 
 
 @runtime_checkable
 class HotkeyBackend(Protocol):
-    """Registriert eine systemweite Tastenkombination."""
+    """Registers a system-wide keyboard shortcut."""
 
     def register(self, hotkey: Hotkey) -> None: ...
 
@@ -101,7 +125,7 @@ class HotkeyBackend(Protocol):
 
 @dataclass
 class CapturedScreen:
-    """Ein Monitor samt seinem aufgenommenen Pixelbuffer (BGR)."""
+    """A monitor together with its captured pixel buffer (BGR)."""
 
     screen: ScreenInfo
     image: np.ndarray
@@ -109,11 +133,11 @@ class CapturedScreen:
 
 @runtime_checkable
 class ScreenCapture(Protocol):
-    """Nimmt alle Monitore auf - pro Monitor ein eigener Buffer.
+    """Captures all monitors - one buffer per monitor.
 
-    Bewusst kein einzelner Buffer fuer den gesamten virtuellen Desktop: bei
-    gemischtem DPI gibt es kein gemeinsames Pixelraster, in dem die Monitore
-    verzerrungsfrei nebeneinander liegen wuerden.
+    Deliberately no single buffer for the whole virtual desktop: with mixed
+    DPI there is no shared pixel grid the monitors could sit on without
+    distortion.
     """
 
     def capture_all(self, screens: list[ScreenInfo]) -> list[CapturedScreen]: ...
@@ -121,7 +145,7 @@ class ScreenCapture(Protocol):
 
 @runtime_checkable
 class PermissionChecker(Protocol):
-    """Prueft die Betriebssystem-Berechtigungen, die QuickOCR braucht."""
+    """Checks the OS permissions QuickOCR needs."""
 
     def check_screen_capture(self) -> bool: ...
 
@@ -136,7 +160,7 @@ class PermissionChecker(Protocol):
 
 @runtime_checkable
 class AutostartManager(Protocol):
-    """Start beim Anmelden ein-/ausschalten."""
+    """Toggle launching at login."""
 
     def is_enabled(self) -> bool: ...
 

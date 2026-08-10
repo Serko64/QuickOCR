@@ -1,12 +1,11 @@
-"""OCR in einem eigenen Thread.
+"""OCR on its own thread.
 
-Die Engine wird ausschliesslich in diesem Thread angefasst - dadurch bleibt die
-ONNX-Session an einen Thread gebunden (was onnxruntime deutlich lieber ist) und
-die UI friert waehrend der Inferenz nicht ein.
+The engine is only ever touched from this thread - that keeps the ONNX
+session bound to a single thread (which onnxruntime much prefers) and keeps
+the UI from freezing during inference.
 
-Kommunikation laeuft ueber Qt-Signale; `QueuedConnection` sorgt dafuer, dass die
-eigentliche Arbeit im Worker-Thread stattfindet und die Ergebnisse im UI-Thread
-ankommen.
+Communication runs over Qt signals; `QueuedConnection` ensures the actual
+work happens on the worker thread while results arrive on the UI thread.
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ log = logging.getLogger(__name__)
 
 
 class _Worker(QObject):
-    """Lebt im Worker-Thread. Nie direkt von aussen aufrufen - nur per Signal."""
+    """Lives on the worker thread. Never call directly - only via signals."""
 
     finished = Signal(object, object)  # OcrResult, PreprocessReport
     failed = Signal(str)
@@ -42,29 +41,29 @@ class _Worker(QObject):
             self._engine.load(progress=self.progress.emit)
             self.ready.emit()
         except OcrError as exc:
-            log.exception("Vorladen fehlgeschlagen")
+            log.exception("Preload failed")
             self.failed.emit(str(exc))
 
     @Slot(object)
     def recognize(self, image: np.ndarray) -> None:
         try:
             if not self._engine.is_loaded:
-                self.progress.emit("OCR-Modell wird geladen ...")
+                self.progress.emit(self.tr("OCR-Modell wird geladen ..."))
             prepared, report = preprocess(image, self._settings.preprocessing_mode)
             result = self._engine.run(prepared)
             self.finished.emit(result, report)
         except OcrError as exc:
-            log.exception("OCR fehlgeschlagen")
+            log.exception("OCR failed")
             self.failed.emit(str(exc))
-        except Exception as exc:  # defensiv: ein Absturz hier wuerde die App killen
-            log.exception("Unerwarteter Fehler bei der OCR")
-            self.failed.emit(f"Unerwarteter Fehler bei der Texterkennung: {exc}")
+        except Exception as exc:  # defensive: a crash here would kill the app
+            log.exception("Unexpected error during OCR")
+            self.failed.emit(self.tr("Unerwarteter Fehler bei der Texterkennung: {0}").format(exc))
 
     @Slot(object)
     def update_settings(self, settings: Settings) -> None:
         self._settings = settings
         if self._engine.apply_settings(settings):
-            log.info("Modellwechsel -> Engine wird neu geladen")
+            log.info("Model changed -> reloading engine")
             if settings.preload_model:
                 self.preload()
 
@@ -74,10 +73,10 @@ class _Worker(QObject):
 
 
 class OcrService(QObject):
-    """Thread-Fassade fuer den Rest der Anwendung.
+    """Thread facade for the rest of the app.
 
-    Aussen sichtbar sind nur `recognize()` und die Signale - wo die Arbeit
-    passiert, muss die UI nicht wissen.
+    Only `recognize()` and the signals are visible from outside - the UI
+    doesn't need to know where the work actually happens.
     """
 
     finished = Signal(object, object)
@@ -121,13 +120,13 @@ class OcrService(QObject):
         self._request_preload.emit()
 
     def recognize(self, image: np.ndarray) -> bool:
-        """Erkennung anstossen. False, wenn bereits eine laeuft.
+        """Kick off recognition. Returns False if one is already running.
 
-        Bewusst keine Warteschlange: zwei parallele Aufnahmen wuerden am Ende um
-        die Zwischenablage konkurrieren, und das Ergebnis waere Zufall.
+        Deliberately no queue: two parallel captures would end up racing for
+        the clipboard, and the outcome would be arbitrary.
         """
         if self._busy:
-            log.info("OCR laeuft bereits - Anfrage verworfen")
+            log.info("OCR already running - request dropped")
             return False
         self._busy = True
         self._request_recognize.emit(image)
@@ -140,7 +139,7 @@ class OcrService(QObject):
         self._request_shutdown.emit()
         self._thread.quit()
         if not self._thread.wait(5000):
-            log.warning("OCR-Thread reagiert nicht - wird beendet")
+            log.warning("OCR thread not responding - terminating")
             self._thread.terminate()
             self._thread.wait(1000)
 

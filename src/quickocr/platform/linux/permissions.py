@@ -1,16 +1,18 @@
-"""Berechtigungen unter Linux.
+"""Permissions on Linux.
 
-X11 kennt kein Consent-System fuer Bildschirmaufnahme oder globale Hotkeys -
-ein normaler Prozess darf beides ohne Nachfrage. Die einzige "Berechtigung",
-die hier ueberhaupt eine Rolle spielt, ist keine im eigentlichen Sinn: es ist
-die Frage, ob ueberhaupt eine X11-Sitzung laeuft. Unter Wayland gibt es keinen
-Dialog, den man freischalten koennte - deshalb erklaert `explain()` die
-Sitzungsfrage statt auf eine Systemeinstellung zu verweisen.
+X11 has no consent system for screen capture or global hotkeys - a normal
+process is allowed to do both without prompting. The only "permission" that
+plays a role here isn't really one: it's the question of whether an X11
+session is even running. Under Wayland there's no dialog to unlock - that's
+why `explain()` explains the session issue instead of pointing at a system
+setting.
 """
 
 from __future__ import annotations
 
-from quickocr.platform.linux.session import WAYLAND_EXPLANATION, is_wayland
+from PySide6.QtCore import QCoreApplication
+
+from quickocr.platform.linux.session import is_wayland, wayland_explanation
 
 
 class LinuxPermissions:
@@ -18,27 +20,32 @@ class LinuxPermissions:
         return not is_wayland()
 
     def request_screen_capture(self) -> None:
-        return None  # es gibt nichts anzufordern - reine Sitzungsfrage
+        return None  # nothing to request - purely a session question
 
     def check_accessibility(self) -> bool:
         return True
 
     def open_settings(self, kind: str) -> None:
-        return None  # kein Systemdialog dafuer - siehe explain()
+        return None  # no system dialog for this - see explain()
 
     def explain(self, kind: str) -> str:
         if kind == "screen_capture":
-            return f"QuickOCR braucht X11 fuer die Bildschirmaufnahme.\n\n{WAYLAND_EXPLANATION}"
+            return QCoreApplication.translate(
+                "Permissions", "QuickOCR braucht X11 fuer die Bildschirmaufnahme.\n\n{0}"
+            ).format(wayland_explanation())
         if kind == "accessibility":
-            return WAYLAND_EXPLANATION
+            return wayland_explanation()
         if kind == "black_capture":
-            return (
+            return QCoreApplication.translate(
+                "Permissions",
                 "Der aufgenommene Bereich ist schwarz. Unter X11 deutet das "
                 "meist auf ein Fenster mit eigener GPU-Ueberlagerung hin (z.B. "
                 "manche Videoplayer oder Spiele mit VDPAU/VA-API-Overlay), das "
                 "sich nicht auf normalem Weg mitaufnehmen laesst.\n\n"
                 "Laeuft die Sitzung ueber XWayland, kann das auch an der "
                 "Wayland-Kompatibilitaetsschicht liegen - eine echte X11-"
-                "Sitzung ist dann zuverlaessiger."
+                "Sitzung ist dann zuverlaessiger.",
             )
-        return "Unter Linux (X11) sind keine zusaetzlichen Berechtigungen noetig."
+        return QCoreApplication.translate(
+            "Permissions", "Unter Linux (X11) sind keine zusaetzlichen Berechtigungen noetig."
+        )

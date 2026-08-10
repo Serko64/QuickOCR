@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 #
-# Baut QuickOCR.app und QuickOCR.dmg.
+# Builds QuickOCR.app and QuickOCR.dmg.
 #
-#   ./packaging/macos/build.sh                    # nur bauen (unsigniert)
+#   ./packaging/macos/build.sh                    # build only (unsigned)
 #   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
-#     ./packaging/macos/build.sh                  # bauen und signieren
+#     ./packaging/macos/build.sh                  # build and sign
 #
-# Notarisierung danach mit packaging/macos/notarize.sh.
+# Notarize afterward with packaging/macos/notarize.sh.
 #
-# Eine unsignierte .app laeuft auf dem eigenen Rechner, wird auf fremden aber
-# von Gatekeeper blockiert. Fuer die Weitergabe sind Signatur *und*
-# Notarisierung noetig.
+# An unsigned .app runs on your own machine but gets blocked by Gatekeeper on
+# other machines. For distribution, both signing *and* notarization are
+# needed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -25,7 +25,7 @@ if [[ -x ".venv/bin/python" ]]; then
     PYTHON=".venv/bin/python"
 fi
 
-echo "==> Icons erzeugen"
+echo "==> Generating icons"
 "$PYTHON" packaging/make_icons.py
 
 echo "==> PyInstaller"
@@ -33,15 +33,15 @@ rm -rf build dist
 "$PYTHON" -m PyInstaller packaging/quickocr.spec --noconfirm --distpath dist --workpath build
 
 if [[ ! -d "$APP" ]]; then
-    echo "FEHLER: $APP wurde nicht erzeugt" >&2
+    echo "ERROR: $APP was not created" >&2
     exit 1
 fi
 
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
-    echo "==> Signieren mit: $SIGN_IDENTITY"
-    # Erst alle mitgelieferten Binaries, dann das Bundle selbst - die Reihenfolge
-    # ist zwingend, eine Signatur aussen wird sonst durch spaeteres Signieren
-    # innen wieder ungueltig.
+    echo "==> Signing with: $SIGN_IDENTITY"
+    # All bundled binaries first, then the bundle itself - this order is
+    # mandatory, otherwise signing the outer bundle would invalidate a later
+    # signature on something inside it.
     find "$APP" -type f \( -name "*.so" -o -name "*.dylib" \) -print0 |
         xargs -0 -I{} codesign --force --timestamp --options runtime \
             --entitlements "$ENTITLEMENTS" --sign "$SIGN_IDENTITY" {}
@@ -49,13 +49,13 @@ if [[ -n "${SIGN_IDENTITY:-}" ]]; then
     codesign --force --deep --timestamp --options runtime \
         --entitlements "$ENTITLEMENTS" --sign "$SIGN_IDENTITY" "$APP"
 
-    echo "==> Signatur pruefen"
+    echo "==> Verifying signature"
     codesign --verify --deep --strict --verbose=2 "$APP"
 else
-    echo "==> Hinweis: kein SIGN_IDENTITY gesetzt - die .app bleibt unsigniert."
+    echo "==> Note: SIGN_IDENTITY not set - the .app remains unsigned."
 fi
 
-echo "==> DMG bauen"
+echo "==> Building DMG"
 rm -f "$DMG"
 STAGING="$(mktemp -d)"
 cp -R "$APP" "$STAGING/"
@@ -68,9 +68,9 @@ if [[ -n "${SIGN_IDENTITY:-}" ]]; then
 fi
 
 echo
-echo "Fertig:"
+echo "Done:"
 echo "  $APP"
 echo "  $DMG"
 echo
-echo "Beim ersten Start fragt macOS nach der Berechtigung zur Bildschirmaufnahme."
-echo "Danach muss QuickOCR einmal neu gestartet werden."
+echo "On first launch, macOS will ask for screen recording permission."
+echo "QuickOCR then needs to be restarted once."

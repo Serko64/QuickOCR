@@ -1,8 +1,8 @@
-"""Eingabefeld, das eine Tastenkombination durch Druecken aufnimmt.
+"""Input field that records a keyboard shortcut by pressing it.
 
-Kombinationen abzutippen ist fehleranfaellig; hier drueckt man sie einfach.
-Waehrend der Aufnahme werden alle Tasten abgefangen - auch Tab und Enter, die
-sonst den Fokus weiterreichen bzw. den Dialog schliessen wuerden.
+Typing combinations out is error-prone; here you just press them. While
+recording, every key is intercepted - including Tab and Enter, which would
+otherwise move focus or close the dialog.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QWidget
 
 from quickocr.platform.base import Hotkey, HotkeyError
 
-#: Tasten, die ohne Zeichen kommen und einen sprechenden Namen brauchen.
+#: Keys that come without a character and need a readable name.
 _SPECIAL_KEYS = {
     Qt.Key.Key_Space: "Space",
     Qt.Key.Key_Return: "Return",
@@ -46,7 +46,7 @@ _MODIFIER_KEYS = {
 
 
 class HotkeyEdit(QWidget):
-    """Zeigt die aktuelle Kombination und nimmt auf Knopfdruck eine neue auf."""
+    """Shows the current combination and records a new one on button press."""
 
     hotkey_changed = Signal(str)
 
@@ -60,7 +60,7 @@ class HotkeyEdit(QWidget):
         self._field.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._field.setMinimumWidth(180)
 
-        self._button = QPushButton("Aendern")
+        self._button = QPushButton(self.tr("Aendern"))
         self._button.setCheckable(True)
         self._button.toggled.connect(self._on_toggled)
 
@@ -83,17 +83,17 @@ class HotkeyEdit(QWidget):
         except HotkeyError:
             return text
 
-    # ------------------------------------------------------------ Aufnahme
+    # ------------------------------------------------------------- Recording
 
     def _on_toggled(self, checked: bool) -> None:
         self._recording = checked
         if checked:
-            self._button.setText("Abbrechen")
-            self._field.setText("Tasten druecken ...")
+            self._button.setText(self.tr("Abbrechen"))
+            self._field.setText(self.tr("Tasten druecken ..."))
             self.setFocus(Qt.FocusReason.OtherFocusReason)
             self.grabKeyboard()
         else:
-            self._button.setText("Aendern")
+            self._button.setText(self.tr("Aendern"))
             self.releaseKeyboard()
             self._field.setText(self._pretty(self._value))
 
@@ -107,7 +107,7 @@ class HotkeyEdit(QWidget):
             self._button.setChecked(False)
             return
         if key in _MODIFIER_KEYS:
-            return  # auf die Haupttaste warten
+            return  # wait for the main key
 
         name = self._key_name(key, event.text())
         if name is None:
@@ -115,14 +115,14 @@ class HotkeyEdit(QWidget):
 
         modifiers = self._modifier_names(event)
         if not modifiers:
-            self._field.setText("Mindestens einen Modifier verwenden")
+            self._field.setText(self.tr("Mindestens einen Modifier verwenden"))
             return
 
         candidate = "+".join(modifiers + [name])
         try:
             hotkey = Hotkey.parse(candidate)
         except HotkeyError:
-            self._field.setText("Diese Kombination geht nicht")
+            self._field.setText(self.tr("Diese Kombination geht nicht"))
             return
 
         self._value = str(hotkey)
@@ -135,8 +135,8 @@ class HotkeyEdit(QWidget):
 
         modifiers = event.modifiers()
         names: list[str] = []
-        # Qt tauscht auf macOS Control und Meta: ControlModifier ist dort die
-        # Cmd-Taste. Ohne diese Sonderbehandlung liefe die Aufnahme falsch.
+        # Qt swaps Control and Meta on macOS: ControlModifier is the Cmd key
+        # there. Without this special case, recording would come out wrong.
         if sys.platform == "darwin":
             if modifiers & Qt.KeyboardModifier.ControlModifier:
                 names.append("Cmd")
@@ -163,14 +163,14 @@ class HotkeyEdit(QWidget):
             return chr(key)
         if Qt.Key.Key_0 <= key <= Qt.Key.Key_9:
             return chr(key)
-        # Layoutabhaengige Tasten: das gedruckte Zeichen ist die beste Quelle.
+        # Layout-dependent keys: the printed character is the best source.
         stripped = text.strip()
         if len(stripped) == 1 and stripped.isalnum():
             return stripped.upper()
         return None
 
     def hideEvent(self, event) -> None:
-        # Ein gehaltener Keyboard-Grab wuerde sonst die ganze Anwendung blockieren.
+        # A held keyboard grab would otherwise block the whole application.
         if self._recording:
             self._button.setChecked(False)
         super().hideEvent(event)

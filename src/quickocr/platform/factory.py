@@ -1,9 +1,9 @@
-"""Auswahl der Plattform-Implementierungen zur Laufzeit.
+"""Runtime selection of the platform implementations.
 
-Die Importe stehen absichtlich in den Funktionen: `platform.windows` importiert
-`winreg` und `mss`, `platform.macos` importiert pyobjc, `platform.linux`
-importiert `Xlib` - jedes davon existiert nur auf seiner eigenen Plattform. Ein
-Import auf Modulebene wuerde die Anwendung schon beim Start zerlegen.
+Imports are deliberately inside the functions: `platform.windows` imports
+`winreg` and `mss`, `platform.macos` imports pyobjc, `platform.linux` imports
+`Xlib` - each of those only exists on its own platform. A module-level import
+would break the app right at startup.
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ class UnsupportedPlatformError(RuntimeError):
 
 def _unsupported(component: str) -> UnsupportedPlatformError:
     return UnsupportedPlatformError(
-        f"{component} ist auf dieser Plattform ({sys.platform}) nicht verfuegbar. "
-        f"QuickOCR unterstuetzt Windows, macOS und Linux (X11)."
+        f"{component} is not available on this platform ({sys.platform}). "
+        f"QuickOCR supports Windows, macOS, and Linux (X11)."
     )
 
 
@@ -42,7 +42,7 @@ def create_hotkey_backend():
         from quickocr.platform.linux.hotkey import LinuxHotkeyBackend
 
         return LinuxHotkeyBackend()
-    raise _unsupported("Globale Hotkeys")
+    raise _unsupported("Global hotkeys")
 
 
 def create_screen_capture():
@@ -58,7 +58,7 @@ def create_screen_capture():
         from quickocr.platform.linux.capture import LinuxScreenCapture
 
         return LinuxScreenCapture()
-    raise _unsupported("Bildschirmaufnahme")
+    raise _unsupported("Screen capture")
 
 
 def create_permissions():
@@ -74,7 +74,7 @@ def create_permissions():
         from quickocr.platform.linux.permissions import LinuxPermissions
 
         return LinuxPermissions()
-    raise _unsupported("Berechtigungspruefung")
+    raise _unsupported("Permission checking")
 
 
 def create_autostart():
@@ -94,11 +94,11 @@ def create_autostart():
 
 
 def prepare_process() -> None:
-    """Alles, was vor dem Anlegen der QApplication passieren muss."""
+    """Everything that must happen before the QApplication is created."""
     if IS_WINDOWS:
         from quickocr.platform.windows.dpi import enable_dpi_awareness
 
         enable_dpi_awareness()
-    # Linux/X11 braucht hier nichts: es gibt kein Per-Monitor-DPI-Awareness-
-    # Konzept wie unter Windows, das vor der QApplication gesetzt werden
-    # muesste - Qt liest die X11-Skalierung selbst beim Start.
+    # Linux/X11 needs nothing here: there's no per-monitor DPI awareness
+    # concept like on Windows that would need to be set before the
+    # QApplication - Qt reads the X11 scaling itself at startup.

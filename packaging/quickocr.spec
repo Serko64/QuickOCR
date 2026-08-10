@@ -1,15 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller-Spezifikation fuer Windows, macOS und Linux.
+"""PyInstaller spec for Windows, macOS, and Linux.
 
     pyinstaller packaging/quickocr.spec --noconfirm
 
-Erzeugt unter Windows und Linux ein `dist/QuickOCR/`-Verzeichnis (onedir -
-startet deutlich schneller als onefile, weil nichts entpackt werden muss) und
-unter macOS zusaetzlich `dist/QuickOCR.app`.
+Produces a `dist/QuickOCR/` directory on Windows and Linux (onedir - starts
+noticeably faster than onefile since nothing needs to be extracted), plus
+`dist/QuickOCR.app` on macOS.
 
-Die OCR-Modelle werden **nicht** mitgeliefert: sie laden beim ersten Start in
-den Benutzer-Cache. Das haelt den Installer klein und macht den Modellwechsel
-zur Laufzeit moeglich.
+The OCR models are **not** bundled: they download to the user cache on first
+launch. That keeps the installer small and allows switching models at
+runtime.
 """
 
 import sys
@@ -26,23 +26,32 @@ datas = [
     (str(ROOT / "assets" / "icons" / "tray-template.svg"), "assets/icons"),
 ]
 
-# Fuer die .desktop-Integration unter Linux braucht es ein PNG statt eines
-# SVG (nicht jeder Icon-Theme-Loader rastert SVGs zuverlaessig). Nur
-# mitnehmen, wenn `make_icons.py` bereits gelaufen ist - build.sh ruft es
-# vorher auf, ein direkter PyInstaller-Aufruf ohne das laesst QuickOCR selbst
-# unveraendert lauffaehig (das Tray-Icon wird zur Laufzeit gerastert).
+# Compiled translation(s) - the .ts source isn't bundled, only the .qm that's
+# loaded at runtime. If it's missing (e.g. because
+# packaging/update_translations.py never ran), German as the source language
+# still works fully - only "en" wouldn't be selectable.
+_i18n_dir = ROOT / "assets" / "i18n"
+if _i18n_dir.exists():
+    for qm in _i18n_dir.glob("*.qm"):
+        datas.append((str(qm), "assets/i18n"))
+
+# The Linux .desktop integration needs a PNG instead of an SVG (not every
+# icon theme loader rasterizes SVGs). Only bundled if `make_icons.py` has
+# already run - build.sh calls it beforehand; a direct PyInstaller invocation
+# without that still leaves QuickOCR itself fully working (the tray icon is
+# rasterized at runtime).
 _linux_png = ROOT / "assets" / "icons" / "png" / "quickocr-256.png"
 if _linux_png.exists():
     datas.append((str(_linux_png), "assets/icons"))
 
-# rapidocr liest seine Konfiguration und die Modell-URLs zur Laufzeit aus
-# YAML-Dateien im Paket - ohne die startet die Engine nicht.
+# rapidocr reads its configuration and the model URLs at runtime from YAML
+# files bundled in the package - without them the engine won't start.
 #
-# Die ONNX-Dateien werden dabei ausdruecklich ausgeschlossen: rapidocr legt
-# heruntergeladene Modelle standardmaessig neben seinem eigenen Code ab. Wer das
-# Paket vorher einmal benutzt hat, wuerde sonst mehrere hundert MB Modelle in
-# den Installer packen - und zwar genau die, die QuickOCR zur Laufzeit ohnehin
-# in den Benutzer-Cache laedt.
+# The ONNX files themselves are deliberately excluded: rapidocr stores
+# downloaded models next to its own code by default. If the package had been
+# used before, that would otherwise pack several hundred MB of models into
+# the installer - exactly the ones QuickOCR loads into the user cache at
+# runtime anyway.
 datas += [
     (source, target)
     for source, target in collect_data_files("rapidocr", include_py_files=False)
@@ -55,8 +64,8 @@ hiddenimports = collect_submodules("rapidocr") + [
 ]
 
 excludes = [
-    # Zieht sonst als transitive Abhaengigkeit dutzende MB mit, die eine
-    # Tray-Anwendung nie anfasst.
+    # Otherwise pulled in as a transitive dependency, adding dozens of MB
+    # that a tray app never touches.
     "tkinter",
     "matplotlib",
     "pytest",
@@ -84,9 +93,9 @@ a = Analysis(
 
 pyz = PYZ(a.pure)
 
-# ELF-Binaries (Linux) kennen kein eingebettetes Icon-Resource wie PE (Windows)
-# oder .app-Bundles (macOS) - dort kommt das Icon ausschliesslich ueber die
-# .desktop-Datei (packaging/linux/quickocr.desktop).
+# ELF binaries (Linux) don't have an embedded icon resource like PE
+# (Windows) or .app bundles (macOS) - there, the icon comes exclusively via
+# the .desktop file (packaging/linux/quickocr.desktop).
 if IS_MACOS:
     _exe_icon = str(ROOT / "assets" / "icons" / "quickocr.icns")
 elif IS_WINDOWS:
@@ -103,7 +112,7 @@ exe = EXE(
     debug=False,
     strip=False,
     upx=False,
-    # Kein Konsolenfenster: QuickOCR ist eine reine Hintergrundanwendung.
+    # No console window: QuickOCR is a pure background application.
     console=False,
     icon=_exe_icon,
 )
@@ -129,7 +138,7 @@ if IS_MACOS:
             "CFBundleShortVersionString": "1.0.0",
             "CFBundleVersion": "1.0.0",
             "LSMinimumSystemVersion": "11.0",
-            # Reine Menu-Bar-Anwendung: kein Dock-Symbol, kein App-Umschalter.
+            # Pure menu-bar app: no dock icon, no app switcher entry.
             "LSUIElement": True,
             "NSHighResolutionCapable": True,
             "NSHumanReadableCopyright": "Apache-2.0",

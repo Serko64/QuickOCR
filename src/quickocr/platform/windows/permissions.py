@@ -1,16 +1,18 @@
-"""Berechtigungen unter Windows.
+"""Permissions on Windows.
 
-Windows kennt fuer Bildschirmaufnahme und globale Hotkeys kein Consent-System -
-beides ist einem normalen Benutzerprozess ohne Nachfrage erlaubt. Diese Klasse
-erfuellt darum nur das Protokoll und meldet durchgaengig "erlaubt".
+Windows has no consent system for screen capture or global hotkeys - both are
+allowed to a normal user process without prompting. This class therefore just
+fulfills the protocol and always reports "allowed".
 
-Eine echte Einschraenkung gibt es dennoch, und die kann man nicht abfragen:
-Fenster mit ``WDA_EXCLUDEFROMCAPTURE`` (Netflix im Browser, manche
-Banking-Apps, Passwortmanager) erscheinen im Screenshot als schwarze Flaeche.
-Das faengt `explain()` erklaerend ab.
+There is a real restriction, though, and it can't be queried: windows marked
+``WDA_EXCLUDEFROMCAPTURE`` (Netflix in the browser, some banking apps,
+password managers) show up as a black area in the screenshot. `explain()`
+catches that with an explanation.
 """
 
 from __future__ import annotations
+
+from PySide6.QtCore import QCoreApplication
 
 
 class WindowsPermissions:
@@ -28,10 +30,13 @@ class WindowsPermissions:
 
     def explain(self, kind: str) -> str:
         if kind == "black_capture":
-            return (
+            return QCoreApplication.translate(
+                "Permissions",
                 "Der aufgenommene Bereich ist schwarz. Einzelne Programme "
                 "(z.B. Videodienste oder Passwortmanager) verbieten es dem "
                 "System ausdruecklich, ihre Fenster aufzunehmen - daran kann "
-                "QuickOCR nichts aendern."
+                "QuickOCR nichts aendern.",
             )
-        return "Unter Windows sind keine zusaetzlichen Berechtigungen noetig."
+        return QCoreApplication.translate(
+            "Permissions", "Unter Windows sind keine zusaetzlichen Berechtigungen noetig."
+        )

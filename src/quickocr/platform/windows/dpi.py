@@ -1,10 +1,9 @@
-"""Per-Monitor-DPI-Awareness.
+"""Per-monitor DPI awareness.
 
-Muss zwingend **vor** dem ersten Qt-Objekt laufen. Ohne diesen Aufruf skaliert
-Windows den Prozess selbst hoch ("DPI virtualization"): Qt sieht dann gefaelschte
-Koordinaten, waehrend die Screen-Capture die echten Pixel liefert - genau der
-Versatz, der bei gemischten Monitor-Skalierungen die Auswahl daneben treffen
-laesst.
+Must run **before** the first Qt object exists. Without this call, Windows
+scales the process itself ("DPI virtualization"): Qt then sees fake
+coordinates while screen capture returns real pixels - exactly the offset
+that makes selections miss on mixed monitor scaling.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ PROCESS_PER_MONITOR_DPI_AWARE = 2
 
 
 def enable_dpi_awareness() -> bool:
-    """Prozess als Per-Monitor-DPI-Aware v2 markieren. Idempotent."""
+    """Mark the process as Per-Monitor DPI Aware v2. Idempotent."""
     if sys.platform != "win32":
         return False
 
@@ -29,30 +28,30 @@ def enable_dpi_awareness() -> bool:
     except AttributeError:  # pragma: no cover
         return False
 
-    # Windows 10 1703+ - der einzige Kontext, der Mischskalierung korrekt macht.
+    # Windows 10 1703+ - the only context that gets mixed scaling right.
     try:
         if user32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2):
-            log.debug("DPI-Awareness: Per-Monitor v2")
+            log.debug("DPI awareness: Per-Monitor v2")
             return True
     except AttributeError:
         pass
 
-    # Windows 8.1 - 10 vor 1703
+    # Windows 8.1 - 10 before 1703
     try:
         if ctypes.windll.shcore.SetProcessDpiAwareness(PROCESS_PER_MONITOR_DPI_AWARE) == 0:
-            log.debug("DPI-Awareness: Per-Monitor (shcore)")
+            log.debug("DPI awareness: Per-Monitor (shcore)")
             return True
     except (AttributeError, OSError):
         pass
 
     try:
-        # Letzter Ausweg: systemweite Awareness. Besser als Virtualisierung,
-        # aber bei gemischtem DPI nicht pixelgenau.
+        # Last resort: system-wide awareness. Better than virtualization, but
+        # not pixel-accurate with mixed DPI.
         if user32.SetProcessDPIAware():
-            log.warning("Nur systemweite DPI-Awareness verfuegbar (aeltere Windows-Version)")
+            log.warning("Only system-wide DPI awareness available (older Windows version)")
             return True
     except AttributeError:
         pass
 
-    log.warning("DPI-Awareness konnte nicht gesetzt werden")
+    log.warning("Could not set DPI awareness")
     return False

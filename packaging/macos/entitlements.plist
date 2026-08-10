@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Entitlements fuer die Hardened Runtime.
+  Entitlements for the Hardened Runtime.
 
-  Bewusst *ohne* App Sandbox: die Sandbox erlaubt keine systemweiten Carbon-
-  Hotkeys und keinen Aufruf von /usr/sbin/screencapture. Fuer den Direktvertrieb
-  (ausserhalb des App Store) ist Hardened Runtime + Notarisierung der richtige
-  und ausreichende Weg.
+  Deliberately *without* App Sandbox: the sandbox allows neither system-wide
+  Carbon hotkeys nor calling /usr/sbin/screencapture. For direct distribution
+  (outside the App Store), Hardened Runtime + notarization is the correct
+  and sufficient approach.
 
-  Die drei Einträge sind noetig, weil PyInstaller den Python-Interpreter
-  mitliefert: der laedt Erweiterungsmodule zur Laufzeit nach und legt
-  ausfuehrbaren Speicher an - beides verbietet die Hardened Runtime sonst.
+  The three entries are needed because PyInstaller bundles the Python
+  interpreter: it loads extension modules at runtime and allocates
+  executable memory - both of which the Hardened Runtime otherwise forbids.
 -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">

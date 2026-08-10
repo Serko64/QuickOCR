@@ -1,10 +1,9 @@
-"""Autostart unter macOS via LaunchAgent.
+"""Autostart on macOS via LaunchAgent.
 
-Ein LaunchAgent-Plist in ``~/Library/LaunchAgents`` funktioniert sowohl fuer die
-gebaute ``.app`` als auch beim Start aus dem Quellcode und braucht keine
-zusaetzlichen Berechtigungen. ``SMAppService`` waere die modernere API, setzt
-aber eine signierte App voraus - der LaunchAgent bleibt damit der Weg, der in
-beiden Faellen zuverlaessig greift.
+A LaunchAgent plist under ``~/Library/LaunchAgents`` works both for the built
+``.app`` and when running from source, and needs no extra permissions.
+``SMAppService`` would be the more modern API but requires a signed app - the
+LaunchAgent remains the approach that reliably works in both cases.
 """
 
 from __future__ import annotations
@@ -27,8 +26,8 @@ def _plist_path() -> Path:
 def _program_arguments() -> list[str]:
     if getattr(sys, "frozen", False):
         executable = Path(sys.executable).resolve()
-        # In einem .app-Bundle den Bundle-Pfad ueber `open` starten, damit macOS
-        # die App korrekt als GUI-Programm behandelt (Menu Bar, Berechtigungen).
+        # In an .app bundle, launch the bundle path via `open` so macOS
+        # correctly treats the app as a GUI program (menu bar, permissions).
         for parent in executable.parents:
             if parent.suffix == ".app":
                 return ["/usr/bin/open", "-a", str(parent)]
@@ -48,7 +47,7 @@ class MacAutostart:
             "Label": LABEL,
             "ProgramArguments": _program_arguments(),
             "RunAtLoad": True,
-            # Nicht neu starten, wenn der Nutzer die App bewusst beendet.
+            # Don't restart if the user deliberately quits the app.
             "KeepAlive": False,
             "ProcessType": "Interactive",
         }
@@ -56,7 +55,7 @@ class MacAutostart:
             plistlib.dump(payload, fh)
 
         self._launchctl("load", str(path))
-        log.info("Autostart aktiviert: %s", path)
+        log.info("Autostart enabled: %s", path)
 
     def disable(self) -> None:
         path = _plist_path()
@@ -64,7 +63,7 @@ class MacAutostart:
             return
         self._launchctl("unload", str(path))
         path.unlink(missing_ok=True)
-        log.info("Autostart deaktiviert")
+        log.info("Autostart disabled")
 
     @staticmethod
     def _launchctl(action: str, path: str) -> None:
@@ -76,5 +75,5 @@ class MacAutostart:
                 timeout=10,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:  # pragma: no cover
-            # Der Plist liegt bereits - beim naechsten Anmelden greift er ohnehin.
-            log.warning("launchctl %s fehlgeschlagen: %s", action, exc)
+            # The plist is already in place - it'll take effect on next login anyway.
+            log.warning("launchctl %s failed: %s", action, exc)

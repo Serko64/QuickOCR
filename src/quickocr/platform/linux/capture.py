@@ -1,17 +1,17 @@
-"""Screen-Capture unter Linux (X11) ueber ``mss``.
+"""Screen capture on Linux (X11) via ``mss``.
 
-``mss`` spricht auf Linux direkt mit dem X-Server (XRandR/XShm) und liefert
-dabei keine stabilen Monitornamen - anders als unter Windows (``\\.\DISPLAY1``)
-oder macOS (CGDirectDisplayID). Die Zuordnung QScreen -> mss-Monitor laeuft
-deshalb wie bei macOS ueber die Geometrie (Position + Groesse), toleriert
-gegen minimales Rundungsrauschen.
+On Linux, ``mss`` talks directly to the X server (XRandR/XShm) and doesn't
+return stable monitor names in the process - unlike Windows
+(``\\.\DISPLAY1``) or macOS (CGDirectDisplayID). QScreen -> mss monitor
+mapping therefore runs on geometry (position + size), just like on macOS,
+tolerant of minimal rounding noise.
 
-Anders als Windows und macOS kennt X11 kein einheitliches Per-Monitor-DPI-
-Modell: die meisten X11-Desktops skalieren global oder gar nicht. Das
-gemessene Groessenverhaeltnis in `ScreenInfo` traegt dem bereits Rechnung,
-solange Qt und mss denselben Skalierungsstand sehen - bei Mischskalierung
-ueber mehrere Monitore ist das unter X11 grundsaetzlich ungenauer als unter
-Windows/macOS, weil X11 dafuer keine verlaessliche Quelle bereitstellt.
+Unlike Windows and macOS, X11 has no unified per-monitor DPI model: most X11
+desktops scale either globally or not at all. The measured size ratio in
+`ScreenInfo` already accounts for this as long as Qt and mss see the same
+scaling state - with mixed scaling across multiple monitors this is
+fundamentally less accurate under X11 than on Windows/macOS, because X11
+provides no reliable source for it.
 """
 
 from __future__ import annotations
@@ -39,15 +39,15 @@ class LinuxScreenCapture:
 
     def capture_all(self, screens: list[ScreenInfo]) -> list[CapturedScreen]:
         grabber = self._grabber()
-        # Index 0 ist bei mss der virtuelle Gesamtbildschirm ueber alle
-        # Monitore - fuer die Aufnahme werden nur die Einzelmonitore gebraucht.
+        # Index 0 in mss is the virtual combined screen across all monitors -
+        # capture only needs the individual monitors.
         monitors = grabber.monitors[1:]
         captured: list[CapturedScreen] = []
 
         for screen in screens:
             region = self._match_region(screen, monitors)
             if region is None:
-                log.warning("Kein X11-Monitor fuer %s gefunden - wird uebersprungen", screen.name)
+                log.warning("No X11 monitor found for %s - skipping", screen.name)
                 continue
 
             raw = grabber.grab(region)

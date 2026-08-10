@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "quickocr"
 version = "1.0.0"
-description = "Lokale OCR-Screenshot-App fuer Windows und macOS (TextSniper-Alternative)"
+description = "Local screenshot-OCR app for Windows, macOS, and Linux (TextSniper alternative)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
@@ -39,11 +39,11 @@ quickocr = "quickocr.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-quickocr = ["../../assets/icons/*"]
+quickocr = ["../../assets/icons/*", "../../assets/i18n/*.qm"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
 markers = [
-    "slow: braucht das echte OCR-Modell (beim ersten Lauf mit Download)",
+    "slow: needs the real OCR model (downloads it on first run)",
 ]

@@ -1,14 +1,14 @@
-"""Screen-Capture unter Windows.
+"""Screen capture on Windows.
 
-Aufgenommen wird pro Monitor, nicht der virtuelle Desktop am Stueck. Der Grund
-ist die Koordinatenfrage: Qt liefert *logische* Koordinaten (DPI-skaliert),
-Win32 liefert *physische*. Bei gemischter Skalierung laufen beide Raster
-auseinander, sobald man sie in einem gemeinsamen Bild zusammenfasst.
+Captured per monitor, not the virtual desktop as a whole. The reason is the
+coordinate question: Qt reports *logical* coordinates (DPI-scaled), Win32
+reports *physical* ones. With mixed scaling, the two grids drift apart as
+soon as you combine them into a single image.
 
-Die Zuordnung QScreen -> Monitor passiert ueber den Geraetenamen
-(``\\.\DISPLAY1``), den beide Seiten identisch verwenden. Das ist deutlich
-stabiler als ein Abgleich ueber Groesse oder Position, der bei zwei baugleichen
-Monitoren mehrdeutig waere.
+QScreen -> monitor mapping happens via the device name (``\\.\DISPLAY1``),
+which both sides use identically. That's noticeably more reliable than
+matching on size or position, which would be ambiguous for two identical
+monitors.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ _MONITOR_ENUM_PROC = ctypes.WINFUNCTYPE(
 
 
 def enumerate_monitors() -> dict[str, Rect]:
-    """Geraetename -> physisches Rechteck im virtuellen Desktop."""
+    """Device name -> physical rect on the virtual desktop."""
     user32 = ctypes.windll.user32
     found: dict[str, Rect] = {}
 
@@ -62,14 +62,14 @@ def enumerate_monitors() -> dict[str, Rect]:
 
 
 class WindowsScreenCapture:
-    """Nimmt alle Monitore per BitBlt auf (via ``mss``)."""
+    """Captures all monitors via BitBlt (through ``mss``)."""
 
     def __init__(self) -> None:
         self._mss = None
 
     def _grabber(self):
-        # mss-Instanzen sind an einen Thread gebunden; wir legen sie erst beim
-        # ersten Zugriff an - und zwar in dem Thread, der auch aufnimmt.
+        # mss instances are bound to a thread; we create it lazily on first
+        # access - specifically on the thread that does the capturing.
         if self._mss is None:
             import mss
 
@@ -84,15 +84,16 @@ class WindowsScreenCapture:
         for index, screen in enumerate(screens):
             region = self._region_for(screen, monitors, grabber, index)
             if region is None:
-                log.warning("Kein Monitor fuer %s gefunden - wird uebersprungen", screen.name)
+                log.warning("No monitor found for %s - skipping", screen.name)
                 continue
 
             raw = grabber.grab(region)
-            # mss liefert BGRA; OpenCV und RapidOCR arbeiten mit BGR.
+            # mss returns BGRA; OpenCV and RapidOCR work with BGR.
             image = np.asarray(raw, dtype=np.uint8)[:, :, :3]
 
-            # Die tatsaechliche Buffergroesse zaehlt, nicht unsere Erwartung -
-            # so bleibt das Mapping auch bei krummer Skalierung pixelgenau.
+            # The actual buffer size is what counts, not our expectation -
+            # that's what keeps the mapping pixel-accurate even with odd
+            # scaling.
             actual = ScreenInfo(
                 name=screen.name,
                 logical=screen.logical,
@@ -110,15 +111,15 @@ class WindowsScreenCapture:
         rect = monitors.get(screen.name)
 
         if rect is None:
-            # Qt haengt gelegentlich einen Zusatz an den Namen ("\\.\DISPLAY1|...").
+            # Qt occasionally appends a suffix to the name ("\\.\DISPLAY1|...").
             for device, candidate in monitors.items():
                 if screen.name.startswith(device) or device.startswith(screen.name):
                     rect = candidate
                     break
 
         if rect is None:
-            # Letzter Ausweg: mss zaehlt Monitore ab Index 1 in derselben
-            # Reihenfolge, in der Windows sie meldet.
+            # Last resort: mss numbers monitors starting at index 1, in the
+            # same order Windows reports them.
             all_monitors = grabber.monitors
             if 0 <= index < len(all_monitors) - 1:
                 return dict(all_monitors[index + 1])

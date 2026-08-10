@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# Baut QuickOCR fuer Linux (X11).
+# Builds QuickOCR for Linux (X11).
 #
 #   ./packaging/linux/build.sh
 #
-# Ergebnis:
-#   dist/QuickOCR/                              (Programmverzeichnis)
-#   dist/QuickOCR-1.0.0-linux-x86_64.tar.gz      (Release-Archiv mit install.sh)
-#   dist/QuickOCR-1.0.0-x86_64.AppImage          (nur falls appimagetool gefunden wird)
+# Result:
+#   dist/QuickOCR/                              (program directory)
+#   dist/QuickOCR-1.0.0-linux-x86_64.tar.gz      (release archive with install.sh)
+#   dist/QuickOCR-1.0.0-x86_64.AppImage          (only if appimagetool is found)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -20,7 +20,7 @@ if [[ -x ".venv/bin/python" ]]; then
     PYTHON=".venv/bin/python"
 fi
 
-echo "==> Icons erzeugen"
+echo "==> Generating icons"
 "$PYTHON" packaging/make_icons.py
 
 echo "==> PyInstaller"
@@ -28,11 +28,11 @@ rm -rf build dist
 "$PYTHON" -m PyInstaller packaging/quickocr.spec --noconfirm --distpath dist --workpath build
 
 if [[ ! -d dist/QuickOCR ]]; then
-    echo "FEHLER: dist/QuickOCR wurde nicht erzeugt" >&2
+    echo "ERROR: dist/QuickOCR was not created" >&2
     exit 1
 fi
 
-echo "==> Release-Archiv bauen"
+echo "==> Building release archive"
 STAGE="dist/QuickOCR-${VERSION}-linux-${ARCH}"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
@@ -78,14 +78,14 @@ EOF
     rm -rf "$APPDIR"
     echo "    dist/QuickOCR-${VERSION}-${ARCH}.AppImage"
 else
-    echo "    appimagetool nicht gefunden - uebersprungen."
-    echo "    https://github.com/AppImage/AppImageKit/releases fuer eine AppImage."
+    echo "    appimagetool not found - skipped."
+    echo "    Get one from https://github.com/AppImage/AppImageKit/releases for an AppImage."
 fi
 
 echo
-echo "Fertig. Installation beim Nutzer mit:"
+echo "Done. Install for the user with:"
 echo "  tar xzf QuickOCR-${VERSION}-linux-${ARCH}.tar.gz"
 echo "  cd QuickOCR-${VERSION}-linux-${ARCH} && ./install.sh"
 echo
-echo "Hinweis: QuickOCR braucht eine X11-Sitzung (kein reines Wayland) fuer"
-echo "globale Tastenkuerzel und Bildschirmaufnahme."
+echo "Note: QuickOCR needs an X11 session (not pure Wayland) for global"
+echo "keyboard shortcuts and screen capture."

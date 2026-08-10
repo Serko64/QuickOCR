@@ -1,12 +1,14 @@
-"""Abbildung unserer Hotkey-Notation auf X11-Keysyms und Modifier-Masken.
+"""Mapping our hotkey notation onto X11 keysyms and modifier masks.
 
-Anders als bei Windows und macOS gibt es hier keine feste Tabelle: X11 kennt
-fuer praktisch jede Taste einen benannten Keysym (``Xlib.XK``), den
-``string_to_keysym`` direkt aufloest. Nur die wenigen Namen, bei denen unsere
-eigene Notation von X11s Schreibweise abweicht, werden uebersetzt.
+Unlike Windows and macOS, there's no fixed table here: X11 has a named keysym
+(``Xlib.XK``) for practically every key, which ``string_to_keysym`` resolves
+directly. Only the handful of names where our own notation differs from
+X11's spelling get translated.
 """
 
 from __future__ import annotations
+
+from PySide6.QtCore import QCoreApplication
 
 from quickocr.platform.base import Hotkey, HotkeyError
 
@@ -38,16 +40,16 @@ _KEY_ALIASES = {
 
 
 def to_x11(hotkey: Hotkey) -> tuple[int, str]:
-    """(Modifier-Maske, Keysym-Name) - die Maske wird von `hotkey.py` in einen
-    echten Keycode aufgeloest, weil das eine offene X11-Verbindung braucht."""
+    """(modifier mask, keysym name) - `hotkey.py` resolves the mask into an
+    actual key code, since that needs an open X11 connection."""
     from Xlib import X
 
     modifier_flags = {
         "Ctrl": X.ControlMask,
         "Alt": X.Mod1Mask,
         "Shift": X.ShiftMask,
-        # Linux-Tastaturen kennen kein "Cmd" - die Windows-/Super-Taste ist
-        # das naheliegende Gegenstueck und unter X11 ueblicherweise Mod4Mask.
+        # Linux keyboards have no "Cmd" - the Windows/Super key is the
+        # closest equivalent and is usually Mod4Mask under X11.
         "Cmd": X.Mod4Mask,
     }
 
@@ -55,7 +57,11 @@ def to_x11(hotkey: Hotkey) -> tuple[int, str]:
     for modifier in hotkey.modifiers:
         flag = modifier_flags.get(modifier)
         if flag is None:
-            raise HotkeyError(f"Modifier {modifier!r} gibt es unter Linux nicht")
+            raise HotkeyError(
+                QCoreApplication.translate("Hotkey", "Modifier {0!r} gibt es unter Linux nicht").format(
+                    modifier
+                )
+            )
         mask |= flag
 
     key = hotkey.key
@@ -76,5 +82,7 @@ def keysym_for(name: str) -> int:
 
     keysym = XK.string_to_keysym(name)
     if keysym == 0:
-        raise HotkeyError(f"X11 kennt keinen Keysym namens {name!r}")
+        raise HotkeyError(
+            QCoreApplication.translate("Hotkey", "X11 kennt keinen Keysym namens {0!r}").format(name)
+        )
     return keysym

@@ -1,17 +1,17 @@
-"""Bildvorverarbeitung fuer Screenshot-OCR.
+"""Image preprocessing for screenshot OCR.
 
-Leitgedanke: Screenshots sind *keine* Fotos. Sie sind rauschfrei, perfekt
-achsparallel und haben harte Kanten. Die klassischen Scan-Rezepte
-(Binarisierung, Entzerrung, Denoising) schaden hier eher, als dass sie helfen -
-insbesondere Thresholding zerstoert das Antialiasing, aus dem PP-OCR bei kleiner
-Schrift einen Grossteil seiner Information zieht.
+Guiding idea: screenshots are *not* photos. They're noise-free, perfectly
+axis-aligned, and have hard edges. The classic scan recipes (binarization,
+deskewing, denoising) tend to hurt more than they help here - thresholding
+in particular destroys the antialiasing that PP-OCR draws much of its
+information from at small font sizes.
 
-Was messbar hilft, ist genau eins: **Upscaling zu kleiner Schrift**. Der
-Recognizer arbeitet intern mit 48 px Zeilenhoehe; liegt die Schrift deutlich
-darunter, wird hochskaliert statt hochinterpoliert geraten.
+The one thing that measurably helps: **upscaling small text**. The recognizer
+works internally with a 48 px line height; if the text is noticeably smaller,
+it gets upscaled instead of guessed at low resolution.
 
-Die restlichen Schritte laufen nur, wenn eine Messung sie rechtfertigt.
-Zeitbudget der gesamten Pipeline: < 30 ms fuer typische Ausschnitte.
+The remaining steps only run when a measurement justifies them. Time budget
+for the whole pipeline: < 30 ms for typical crops.
 """
 
 from __future__ import annotations
@@ -25,25 +25,25 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-#: Unterhalb dieses gemessenen Tintenbands (etwa die x-Hoehe in Pixeln) lohnt
-#: sich Upscaling. Messreihe mit PP-OCRv6 small an deutschem Text:
+#: Below this measured ink band (roughly the x-height in pixels), upscaling
+#: pays off. Measurement series with PP-OCRv6 small on German text:
 #:
-#:     Tintenband | ohne Upscale | mit 2x | mit 3x
-#:     -----------|--------------|--------|-------
-#:            4.0 |        0.915 |  0.941 |  0.859
-#:            4.5 |        0.957 |  0.984 |  0.862
-#:            5.5 |        0.989 |  1.000 |  0.943
-#:            6.0 |        1.000 |  0.995 |  0.984
-#:            7.0 |        0.989 |  1.000 |  1.000
-#:           10.0 |        1.000 |  1.000 |  1.000
+#:     ink band  | no upscale | 2x    | 3x
+#:     ----------|------------|-------|-------
+#:            4.0 |      0.915 | 0.941 | 0.859
+#:            4.5 |      0.957 | 0.984 | 0.862
+#:            5.5 |      0.989 | 1.000 | 0.943
+#:            6.0 |      1.000 | 0.995 | 0.984
+#:            7.0 |      0.989 | 1.000 | 1.000
+#:           10.0 |      1.000 | 1.000 | 1.000
 #:
-#: Zwei Dinge stehen darin: ab etwa 6 px liest das Modell ohnehin fehlerfrei,
-#: und mehr als 2x macht es *schlechter* - die Interpolation erfindet dann
-#: Kanten, die im Original nicht stehen. Die Pipeline skaliert deshalb
-#: hoechstens zweifach und nur bei wirklich winziger Schrift.
+#: Two things stand out: past roughly 6 px the model already reads flawlessly,
+#: and more than 2x makes it *worse* - interpolation starts inventing edges
+#: that aren't in the original. The pipeline therefore scales at most 2x, and
+#: only for genuinely tiny text.
 UPSCALE_INK_THRESHOLD = 6.0
 MAX_UPSCALE = 2.0
-#: Ueber dieser Kantenlaenge lohnt Upscaling nicht mehr; es kostet nur Zeit.
+#: Beyond this edge length upscaling no longer pays off; it only costs time.
 MAX_OUTPUT_PIXELS = 4_000_000
 
 _LOW_CONTRAST_STD = 45.0
@@ -52,7 +52,7 @@ _BLUR_VARIANCE = 120.0
 
 @dataclass
 class PreprocessReport:
-    """Was die Pipeline getan hat - fuer Logging und die Diagnose im Settings-Dialog."""
+    """What the pipeline did - for logging and diagnostics in the settings dialog."""
 
     steps: list[str] = field(default_factory=list)
     scale: float = 1.0
@@ -61,21 +61,20 @@ class PreprocessReport:
 
     @property
     def summary(self) -> str:
-        return ", ".join(self.steps) if self.steps else "unveraendert"
+        return ", ".join(self.steps) if self.steps else "unchanged"
 
 
 def estimate_text_height(gray: np.ndarray) -> float:
-    """Grobe Schaetzung der Zeilenhoehe ueber die zeilenweise Tintendichte.
+    """Rough line-height estimate from row-wise ink density.
 
-    Gemessen wird die Abweichung vom Hintergrund: `|gray - median|` ist gross,
-    wo Text steht, und nahe null im leeren Bereich. Ueber den Median als
-    Hintergrundwert funktioniert das fuer dunkle Schrift auf hell *und* fuer
-    hell auf dunkel - Dark-Mode-Screenshots sind ein sehr haeufiger Fall.
+    Measures the deviation from the background: `|gray - median|` is large
+    where there's text, and near zero in empty areas. Using the median as the
+    background value works for dark-on-light text *and* light-on-dark - dark
+    mode screenshots are a very common case.
 
-    Die Laenge eines zusammenhaengenden "Tinte"-Bandes ist ungefaehr die
-    Zeilenhoehe. Das ist kein Layout-Parser, sondern eine 1D-Heuristik - genau
-    genug, um "winzig" von "normal" zu unterscheiden, und schnell genug, um bei
-    jedem Ausschnitt zu laufen.
+    The length of a contiguous "ink" band is roughly the line height. This is
+    not a layout parser, just a 1D heuristic - good enough to tell "tiny" from
+    "normal" apart, and fast enough to run on every crop.
     """
     if gray.size == 0 or gray.shape[0] < 2:
         return 0.0
@@ -85,10 +84,10 @@ def estimate_text_height(gray: np.ndarray) -> float:
 
     peak = float(profile.max())
     if peak <= 1.0:
-        return 0.0  # einfarbige Flaeche, kein Text
+        return 0.0  # solid color, no text
 
-    # Anteilig zum Maximum statt absolut: haelt die Schaetzung unabhaengig
-    # davon, wie kontrastreich die Vorlage insgesamt ist.
+    # Relative to the peak rather than absolute: keeps the estimate
+    # independent of how contrasty the source is overall.
     active = profile > peak * 0.2
 
     runs: list[int] = []
@@ -102,13 +101,13 @@ def estimate_text_height(gray: np.ndarray) -> float:
     if current:
         runs.append(current)
 
-    # Einzelne Streifen (Trennlinien, Rahmen) sind keine Textzeilen.
+    # Isolated single-row bands (divider lines, borders) aren't text lines.
     runs = [run for run in runs if run >= 2]
     if not runs:
         return 0.0
 
-    # Median statt Mittelwert: eine einzelne Ueberschrift soll die Schaetzung
-    # fuer den Fliesstext nicht verzerren.
+    # Median instead of mean: a single heading shouldn't skew the estimate
+    # for the body text.
     return float(np.median(runs))
 
 
@@ -122,8 +121,8 @@ def _is_blurry(gray: np.ndarray) -> bool:
 
 def _upscale_factor(gray: np.ndarray, text_height: float) -> float:
     if text_height <= 0:
-        # Keine Schaetzung moeglich - bei sehr kleinen Ausschnitten trotzdem
-        # hochskalieren, denn das ist der haeufige "kurzes Label"-Fall.
+        # No estimate available - upscale anyway for very small crops, since
+        # that's the common "short label" case.
         return MAX_UPSCALE if max(gray.shape) < 300 else 1.0
 
     return MAX_UPSCALE if text_height < UPSCALE_INK_THRESHOLD else 1.0
@@ -137,14 +136,14 @@ def _clamp_factor(factor: float, shape: tuple[int, ...]) -> float:
 
 
 def preprocess(image: np.ndarray, mode: str = "auto") -> tuple[np.ndarray, PreprocessReport]:
-    """Ausschnitt fuer die OCR aufbereiten.
+    """Prepare a crop for OCR.
 
     ``mode``:
-      * ``off``   - Bild unveraendert durchreichen
-      * ``auto``  - jeder Schritt nur, wenn eine Messung ihn rechtfertigt
-      * ``force`` - alle Schritte erzwingen (Diagnose bei schwierigen Vorlagen)
+      * ``off``   - pass the image through unchanged
+      * ``auto``  - each step only runs when a measurement justifies it
+      * ``force`` - force all steps (for diagnosing difficult sources)
 
-    Gibt immer ein BGR-Bild zurueck; RapidOCR erwartet drei Kanaele.
+    Always returns a BGR image; RapidOCR expects three channels.
     """
     report = PreprocessReport()
     if image is None or image.size == 0 or mode == "off":
@@ -155,28 +154,28 @@ def preprocess(image: np.ndarray, mode: str = "auto") -> tuple[np.ndarray, Prepr
 
     if work.ndim == 3 and work.shape[2] == 4:
         work = cv2.cvtColor(work, cv2.COLOR_BGRA2BGR)
-        report.steps.append("Alpha entfernt")
+        report.steps.append("alpha removed")
 
     gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY) if work.ndim == 3 else work
     text_height = estimate_text_height(gray)
     report.estimated_text_height = text_height
 
-    # --- 1. Upscaling: hilft nur bei winziger Schrift, dort aber deutlich ---
+    # --- 1. Upscaling: only helps tiny text, but helps a lot there ---------
     factor = MAX_UPSCALE if mode == "force" else _upscale_factor(gray, text_height)
     factor = _clamp_factor(factor, work.shape)
     if factor > 1.0:
         work = cv2.resize(
             work,
             (int(round(work.shape[1] * factor)), int(round(work.shape[0] * factor))),
-            # LANCZOS4 haelt Buchstabenkanten bei Text deutlich sauberer als
-            # bilinear und kostet bei diesen Bildgroessen kaum Zeit.
+            # LANCZOS4 keeps letter edges noticeably cleaner than bilinear
+            # and barely costs any time at these image sizes.
             interpolation=cv2.INTER_LANCZOS4,
         )
         gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY) if work.ndim == 3 else work
         report.scale = factor
-        report.steps.append(f"Upscale x{factor:g}")
+        report.steps.append(f"upscale x{factor:g}")
 
-    # --- 2. Kontrast: nur bei flauen Vorlagen (dark mode, Transparenz) ------
+    # --- 2. Contrast: only for washed-out sources (dark mode, transparency) -
     if mode == "force" or _needs_contrast_boost(gray):
         clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
         if work.ndim == 3:
@@ -186,20 +185,20 @@ def preprocess(image: np.ndarray, mode: str = "auto") -> tuple[np.ndarray, Prepr
         else:
             work = clahe.apply(work)
         gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY) if work.ndim == 3 else work
-        report.steps.append("Kontrast (CLAHE)")
+        report.steps.append("contrast (CLAHE)")
 
-    # --- 3. Schaerfen: nur bei tatsaechlich weichem Bild --------------------
+    # --- 3. Sharpening: only for genuinely soft images ----------------------
     if mode == "force" or _is_blurry(gray):
         blurred = cv2.GaussianBlur(work, (0, 0), sigmaX=1.0)
         work = cv2.addWeighted(work, 1.5, blurred, -0.5, 0)
-        report.steps.append("Unsharp Mask")
+        report.steps.append("unsharp mask")
 
     if work.ndim == 2:
         work = cv2.cvtColor(work, cv2.COLOR_GRAY2BGR)
 
     report.duration_ms = int((time.perf_counter() - started) * 1000)
     log.debug(
-        "Preprocessing: %s (%d ms, Zeilenhoehe ~%.1f px)",
+        "Preprocessing: %s (%d ms, estimated line height ~%.1f px)",
         report.summary,
         report.duration_ms,
         text_height,

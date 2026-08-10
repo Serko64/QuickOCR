@@ -1,9 +1,8 @@
-"""Autostart unter Linux via XDG Autostart.
+"""Autostart on Linux via XDG Autostart.
 
-Eine ``.desktop``-Datei in ``~/.config/autostart/`` wird von allen gaengigen
-Desktop-Umgebungen (GNOME, KDE, XFCE, Cinnamon, MATE, ...) beim Anmelden
-gelesen - das ist der einzige Weg, der ohne Desktop-spezifischen Code
-auskommt.
+A ``.desktop`` file under ``~/.config/autostart/`` is read at login by every
+common desktop environment (GNOME, KDE, XFCE, Cinnamon, MATE, ...) - the only
+approach that works without desktop-specific code.
 """
 
 from __future__ import annotations
@@ -46,9 +45,9 @@ class LinuxAutostart:
             "X-GNOME-Autostart-enabled=true\n"
         )
         path.write_text(content, encoding="utf-8")
-        log.info("Autostart aktiviert: %s", path)
+        log.info("Autostart enabled: %s", path)
 
     def disable(self) -> None:
         path = _autostart_dir() / _DESKTOP_FILE_NAME
         path.unlink(missing_ok=True)
-        log.info("Autostart deaktiviert")
+        log.info("Autostart disabled")

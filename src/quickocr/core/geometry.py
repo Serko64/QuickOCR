@@ -1,18 +1,19 @@
-"""Koordinaten-Mathematik fuer Multi-Monitor-Setups mit gemischtem DPI.
+"""Coordinate math for multi-monitor setups with mixed DPI.
 
-Bewusst frei von Qt-Imports, damit die Logik ohne laufende GUI testbar ist.
-Qt-Screens werden in `ui.overlay` bzw. `platform.*` in `ScreenInfo` uebersetzt.
+Deliberately free of Qt imports so the logic is testable without a running
+GUI. Qt screens are translated into `ScreenInfo` in `ui.overlay` and
+`platform.*`.
 
-Zwei Koordinatensysteme:
+Two coordinate systems:
 
-* **logisch**  - was Qt liefert. Virtueller Desktop, DPI-skaliert. Kann negative
-  Werte haben (Monitor links/oberhalb des Hauptmonitors).
-* **physisch** - echte Pixel im aufgenommenen Buffer. Pro Monitor ein eigener
-  Buffer, denn bei gemischtem DPI gibt es kein einheitliches globales Pixelraster.
+* **logical**  - what Qt reports. Virtual desktop, DPI-scaled. Can have
+  negative values (a monitor to the left of / above the primary monitor).
+* **physical** - real pixels in the captured buffer. One buffer per monitor,
+  since mixed DPI means there is no single global pixel grid.
 
-Das Mapping benutzt absichtlich `physical_size / logical_size` statt des reinen
-devicePixelRatio: bei krummen Skalierungen (125 %, 150 %) rundet Qt die logische
-Groesse, und nur das echte Groessenverhaeltnis trifft den Buffer pixelgenau.
+The mapping deliberately uses `physical_size / logical_size` instead of the
+raw devicePixelRatio: at odd scale factors (125%, 150%) Qt rounds the logical
+size, and only the actual size ratio hits the buffer pixel-perfectly.
 """
 
 from __future__ import annotations
@@ -54,7 +55,7 @@ class Rect:
 
     @staticmethod
     def from_points(x1: float, y1: float, x2: float, y2: float) -> "Rect":
-        """Normalisiertes Rechteck aus zwei Drag-Endpunkten (beliebige Reihenfolge)."""
+        """Normalized rectangle from two drag endpoints (in any order)."""
         left, right = sorted((x1, x2))
         top, bottom = sorted((y1, y2))
         return Rect(
@@ -67,7 +68,7 @@ class Rect:
 
 @dataclass(frozen=True)
 class ScreenInfo:
-    """Ein physischer Monitor mit seinem logischen Platz im virtuellen Desktop."""
+    """A physical monitor with its logical place on the virtual desktop."""
 
     name: str
     logical: Rect
@@ -83,10 +84,10 @@ class ScreenInfo:
         return self.physical_size[1] / self.logical.h if self.logical.h else 1.0
 
     def to_physical(self, logical_rect: Rect) -> Rect:
-        """Logisches Rechteck (virtuelle Desktop-Koordinaten) -> Pixel in diesem Buffer.
+        """Logical rect (virtual desktop coordinates) -> pixels in this buffer.
 
-        Der Anteil ausserhalb dieses Monitors wird abgeschnitten. Das Ergebnis ist
-        auf die Buffergroesse geklemmt, damit ein Crop nie out-of-bounds laeuft.
+        The part outside this monitor is clipped. The result is clamped to
+        the buffer size so a crop never goes out of bounds.
         """
         local = logical_rect.intersect(self.logical).translated(-self.logical.x, -self.logical.y)
         if local.is_empty:
@@ -110,11 +111,11 @@ class ScreenInfo:
 
 @dataclass(frozen=True)
 class SelectionPart:
-    """Ein Teil der Auswahl, der auf genau einem Monitor liegt.
+    """A part of the selection that lies on exactly one monitor.
 
-    `source` ist der Crop im Monitor-Buffer, `dest` die Position im Ergebnisbild.
-    Bei einer Auswahl auf nur einem Monitor gibt es genau einen Part und
-    `source.w/h == dest.w/h` (kein Resize noetig).
+    `source` is the crop in the monitor buffer, `dest` is its position in the
+    result image. A selection on a single monitor has exactly one part with
+    `source.w/h == dest.w/h` (no resize needed).
     """
 
     screen: ScreenInfo
@@ -123,11 +124,11 @@ class SelectionPart:
 
 
 class VirtualDesktop:
-    """Alle Monitore zusammen. Uebersetzt eine logische Auswahl in Buffer-Crops."""
+    """All monitors together. Translates a logical selection into buffer crops."""
 
     def __init__(self, screens: list[ScreenInfo]) -> None:
         if not screens:
-            raise ValueError("VirtualDesktop braucht mindestens einen Monitor")
+            raise ValueError("VirtualDesktop needs at least one monitor")
         self.screens = list(screens)
 
     @property
@@ -145,10 +146,10 @@ class VirtualDesktop:
         return None
 
     def output_scale(self, selection: Rect) -> float:
-        """Aufloesung des Ergebnisbilds: das schaerfste beteiligte Display gewinnt.
+        """Resolution of the result image: the sharpest involved display wins.
 
-        Ein Retina-Anteil wird dadurch nicht heruntergerechnet - das waere genau
-        der Qualitaetsverlust, den wir bei kleiner Schrift nicht gebrauchen koennen.
+        This keeps a Retina portion from being downsampled - exactly the
+        quality loss we can't afford on small text.
         """
         touched = [s for s in self.screens if not selection.intersect(s.logical).is_empty]
         if not touched:
@@ -156,10 +157,11 @@ class VirtualDesktop:
         return max(max(s.scale_x, s.scale_y) for s in touched)
 
     def split(self, selection: Rect) -> list[SelectionPart]:
-        """Zerlegt eine logische Auswahl in Crops pro Monitor.
+        """Splits a logical selection into per-monitor crops.
 
-        Monitoruebergreifende Auswahl wird auf `output_scale` normalisiert, damit
-        die Teile im Ergebnisbild luecken- und versatzfrei zusammenpassen.
+        A selection spanning multiple monitors is normalized to
+        `output_scale` so the parts fit together in the result image without
+        gaps or misalignment.
         """
         if selection.is_empty:
             return []
@@ -176,7 +178,7 @@ class VirtualDesktop:
             if source.is_empty:
                 continue
 
-            # Zielposition relativ zur Auswahl, im Raster des Ergebnisbilds.
+            # Target position relative to the selection, in the result image grid.
             dx = int(round((overlap.x - selection.x) * scale))
             dy = int(round((overlap.y - selection.y) * scale))
             dw = int(round((overlap.right - selection.x) * scale)) - dx
@@ -189,7 +191,7 @@ class VirtualDesktop:
         return parts
 
     def output_size(self, selection: Rect) -> tuple[int, int]:
-        """Groesse des zusammengesetzten Ergebnisbilds in Pixeln."""
+        """Size of the composed result image in pixels."""
         parts = self.split(selection)
         if not parts:
             return (0, 0)

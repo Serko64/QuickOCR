@@ -1,7 +1,7 @@
-"""End-to-End-Test der echten OCR-Kette.
+"""End-to-end test of the real OCR pipeline.
 
-Laedt beim ersten Lauf das Modell herunter (~15 MB) und braucht dafuer einmalig
-eine Internetverbindung. Ueberspringen mit::
+Downloads the model on first run (~15 MB) and needs an internet connection
+for that once. Skip with::
 
     pytest -m "not slow"
 """
@@ -40,12 +40,12 @@ def engine():
     try:
         engine.load()
     except OcrError as exc:
-        pytest.skip(f"OCR-Modell nicht verfuegbar: {exc}")
+        pytest.skip(f"OCR model not available: {exc}")
     return engine
 
 
-class TestErkennung:
-    def test_deutscher_text_wird_erkannt(self, engine, text_image):
+class TestRecognition:
+    def test_german_text_is_recognized(self, engine, text_image):
         image = text_image(GERMAN_LINES, font_size=16)
         prepared, _ = preprocess(image, "auto")
         result = engine.run(prepared)
@@ -53,20 +53,20 @@ class TestErkennung:
         assert not result.is_empty
         text = layout.assemble(result.lines, "newline")
         score = similarity(text, GERMAN_LINES)
-        assert score > 0.90, f"Erkennungsrate {score:.2f} zu niedrig:\n{text}"
+        assert score > 0.90, f"recognition rate {score:.2f} too low:\n{text}"
 
-    def test_umlaute_und_eszett_ueberleben_die_kette(self, engine, text_image):
+    def test_umlauts_and_eszett_survive_the_pipeline(self, engine, text_image):
         image = text_image(["Größe Straße Müller", "ÄÖÜ äöü ß"], font_size=20)
         prepared, _ = preprocess(image, "auto")
         text = layout.normalize(layout.assemble(engine.run(prepared).lines, "newline"))
 
-        assert any(char in text for char in "äöüÄÖÜ"), f"keine Umlaute erkannt: {text!r}"
+        assert any(char in text for char in "äöüÄÖÜ"), f"no umlauts recognized: {text!r}"
 
-    def test_winzige_schrift_profitiert_vom_upscaling(self, engine, text_image):
-        """Der Fall, fuer den die automatische Aufbereitung gebaut ist.
+    def test_tiny_text_benefits_from_upscaling(self, engine, text_image):
+        """The case the automatic preprocessing was built for.
 
-        Bei 7 px Schriftgroesse liegt das Tintenband unter der Schwelle; die
-        Messreihe zeigt dort eine echte Verbesserung (0,957 -> 0,984).
+        At 7 px font size, the ink band is below the threshold; the
+        measurement series shows a real improvement there (0.957 -> 0.984).
         """
         image = text_image(GERMAN_LINES, font_size=7)
 
@@ -77,9 +77,9 @@ class TestErkennung:
         assert report.scale > 1.0
         assert similarity(upscaled, GERMAN_LINES) >= similarity(raw, GERMAN_LINES)
 
-    def test_normale_schrift_wird_nicht_unnoetig_aufbereitet(self, engine, text_image):
-        """Ab etwa 6 px Tintenband liest das Modell ohnehin sauber - dann darf
-        die Pipeline keine Rechenzeit fuer Upscaling verbrennen."""
+    def test_normal_text_is_not_needlessly_preprocessed(self, engine, text_image):
+        """Past roughly 6 px ink band, the model reads cleanly anyway - the
+        pipeline must not burn compute time on upscaling there."""
         image = text_image(GERMAN_LINES, font_size=14)
         prepared, report = preprocess(image, "auto")
 
@@ -87,24 +87,24 @@ class TestErkennung:
         text = layout.assemble(engine.run(prepared).lines, "newline")
         assert similarity(text, GERMAN_LINES) > 0.95
 
-    def test_leere_flaeche_liefert_kein_ergebnis(self, engine):
+    def test_blank_area_yields_no_result(self, engine):
         import numpy as np
 
         blank = np.full((120, 400, 3), 255, dtype=np.uint8)
         assert engine.run(blank).is_empty
 
 
-class TestLaufzeit:
-    def test_erkennung_bleibt_interaktiv(self, engine, text_image):
+class TestPerformance:
+    def test_recognition_stays_interactive(self, engine, text_image):
         image = text_image(GERMAN_LINES, font_size=16)
         prepared, _ = preprocess(image, "auto")
 
-        engine.run(prepared)  # Warmlauf
+        engine.run(prepared)  # warm-up
         result = engine.run(prepared)
 
-        assert result.duration_ms < 5000, f"OCR dauerte {result.duration_ms} ms"
+        assert result.duration_ms < 5000, f"OCR took {result.duration_ms} ms"
 
-    def test_modell_wird_nur_einmal_geladen(self, engine, text_image):
+    def test_model_is_loaded_only_once(self, engine, text_image):
         assert engine.is_loaded
         before = engine._ocr
         engine.run(text_image(["Test"], font_size=20))
@@ -112,10 +112,10 @@ class TestLaufzeit:
 
 
 class TestCache:
-    def test_geladenes_modell_gilt_als_zwischengespeichert(self, engine):
+    def test_loaded_model_counts_as_cached(self, engine):
         assert engine.is_cached()
 
-    def test_modellwechsel_erzwingt_neuladen(self, engine):
+    def test_model_change_forces_a_reload(self, engine):
         changed = Settings(model_tier="fast", language="latin")
         assert engine.apply_settings(changed) is True
         assert not engine.is_loaded

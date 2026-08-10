@@ -1,7 +1,7 @@
-"""Autostart unter Windows via HKCU\\...\\Run.
+"""Autostart on Windows via HKCU\\...\\Run.
 
-Bewusst HKCU und nicht HKLM: der Eintrag gilt nur fuer den angemeldeten
-Benutzer und braucht dadurch keine Administratorrechte.
+Deliberately HKCU, not HKLM: the entry only applies to the logged-in user and
+therefore needs no administrator rights.
 """
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ _VALUE_NAME = "QuickOCR"
 
 
 def _command() -> str:
-    """Startbefehl - unterscheidet zwischen PyInstaller-Build und Quellstart."""
+    """Startup command - distinguishes a PyInstaller build from running from source."""
     if getattr(sys, "frozen", False):
         return f'"{Path(sys.executable).resolve()}"'
-    # Im Entwicklungsmodus pythonw.exe verwenden, damit kein Konsolenfenster aufgeht.
+    # In development mode, use pythonw.exe so no console window pops up.
     interpreter = Path(sys.executable)
     windowed = interpreter.with_name("pythonw.exe")
     exe = windowed if windowed.exists() else interpreter
@@ -38,7 +38,7 @@ class WindowsAutostart:
         except FileNotFoundError:
             return False
         except OSError as exc:
-            log.warning("Autostart-Status nicht lesbar: %s", exc)
+            log.warning("Could not read autostart status: %s", exc)
             return False
 
     def enable(self) -> None:
@@ -46,7 +46,7 @@ class WindowsAutostart:
 
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
             winreg.SetValueEx(key, _VALUE_NAME, 0, winreg.REG_SZ, _command())
-        log.info("Autostart aktiviert: %s", _command())
+        log.info("Autostart enabled: %s", _command())
 
     def disable(self) -> None:
         import winreg
@@ -56,6 +56,6 @@ class WindowsAutostart:
                 winreg.HKEY_CURRENT_USER, _RUN_KEY, 0, winreg.KEY_SET_VALUE
             ) as key:
                 winreg.DeleteValue(key, _VALUE_NAME)
-            log.info("Autostart deaktiviert")
+            log.info("Autostart disabled")
         except FileNotFoundError:
             pass

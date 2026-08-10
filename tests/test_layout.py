@@ -9,65 +9,65 @@ def line(text, top, left=0, height=20):
     return TextLine(text=text, confidence=0.99, box=box)
 
 
-class TestLesereihenfolge:
-    def test_zeilen_werden_nach_position_sortiert(self):
-        lines = [line("Dritte", 200), line("Erste", 0), line("Zweite", 100)]
-        assert assemble(lines, "newline") == "Erste\nZweite\nDritte"
+class TestReadingOrder:
+    def test_lines_are_sorted_by_position(self):
+        lines = [line("Third", 200), line("First", 0), line("Second", 100)]
+        assert assemble(lines, "newline") == "First\nSecond\nThird"
 
-    def test_fragmente_derselben_zeile_werden_von_links_nach_rechts_verbunden(self):
-        lines = [line("Welt", 0, left=200), line("Hallo", 0, left=0)]
-        assert assemble(lines, "newline") == "Hallo Welt"
+    def test_fragments_of_the_same_line_are_joined_left_to_right(self):
+        lines = [line("World", 0, left=200), line("Hello", 0, left=0)]
+        assert assemble(lines, "newline") == "Hello World"
 
-    def test_zeilen_ohne_koordinaten_gehen_nicht_verloren(self):
-        lines = [line("Mit Box", 0), TextLine(text="Ohne Box", confidence=0.5)]
-        assert "Ohne Box" in assemble(lines, "newline")
+    def test_lines_without_coordinates_are_not_lost(self):
+        lines = [line("With box", 0), TextLine(text="Without box", confidence=0.5)]
+        assert "Without box" in assemble(lines, "newline")
 
 
-class TestModi:
-    def test_space_ergibt_einen_absatz(self):
-        lines = [line("Erste", 0), line("Zweite", 100)]
-        assert assemble(lines, "space") == "Erste Zweite"
+class TestModes:
+    def test_space_yields_one_paragraph(self):
+        lines = [line("First", 0), line("Second", 100)]
+        assert assemble(lines, "space") == "First Second"
 
-    def test_newline_behaelt_jede_zeile(self):
-        lines = [line("Erste", 0), line("Zweite", 100)]
-        assert assemble(lines, "newline") == "Erste\nZweite"
+    def test_newline_keeps_every_line(self):
+        lines = [line("First", 0), line("Second", 100)]
+        assert assemble(lines, "newline") == "First\nSecond"
 
 
 class TestSmartJoin:
-    def test_umbruch_mitten_im_satz_wird_zusammengezogen(self):
-        lines = [line("Dies ist ein langer", 0), line("umgebrochener Satz.", 100)]
-        assert assemble(lines, "smart") == "Dies ist ein langer umgebrochener Satz."
+    def test_wrap_mid_sentence_is_joined(self):
+        lines = [line("This is a long", 0), line("wrapped sentence.", 100)]
+        assert assemble(lines, "smart") == "This is a long wrapped sentence."
 
-    def test_satzende_behaelt_den_umbruch(self):
-        lines = [line("Erster Satz.", 0), line("Zweiter Satz.", 100)]
-        assert assemble(lines, "smart") == "Erster Satz.\nZweiter Satz."
+    def test_end_of_sentence_keeps_the_break(self):
+        lines = [line("First sentence.", 0), line("Second sentence.", 100)]
+        assert assemble(lines, "smart") == "First sentence.\nSecond sentence."
 
-    def test_grossbuchstabe_beginnt_eine_neue_zeile(self):
-        lines = [line("Überschrift", 0), line("Absatz beginnt", 100)]
+    def test_capital_letter_starts_a_new_line(self):
+        lines = [line("Heading", 0), line("Paragraph starts", 100)]
         assert "\n" in assemble(lines, "smart")
 
-    def test_silbentrennung_wird_aufgeloest(self):
-        lines = [line("Bei-", 0), line("spiel", 100)]
-        assert assemble(lines, "smart") == "Beispiel"
+    def test_hyphenation_is_resolved(self):
+        lines = [line("exam-", 0), line("ple", 100)]
+        assert assemble(lines, "smart") == "example"
 
-    def test_zahl_am_zeilenanfang_gilt_als_fortsetzung(self):
-        lines = [line("Der Betrag lautet", 0), line("12,50 Euro.", 100)]
-        assert assemble(lines, "smart") == "Der Betrag lautet 12,50 Euro."
+    def test_number_at_line_start_counts_as_a_continuation(self):
+        lines = [line("The amount is", 0), line("12.50 dollars.", 100)]
+        assert assemble(lines, "smart") == "The amount is 12.50 dollars."
 
 
 class TestNormalize:
-    def test_sonderzeichen_und_umlaute_bleiben_erhalten(self):
+    def test_special_characters_and_umlauts_are_preserved(self):
         text = "Größe: 12,5 m² — Straße · ÄÖÜ ß"
         assert normalize(text) == text
 
-    def test_windows_zeilenenden_werden_vereinheitlicht(self):
+    def test_windows_line_endings_are_unified(self):
         assert normalize("a\r\nb\rc") == "a\nb\nc"
 
-    def test_leerzeichen_am_zeilenende_verschwinden(self):
-        assert normalize("Zeile   \nZweite  ") == "Zeile\nZweite"
+    def test_trailing_whitespace_is_removed(self):
+        assert normalize("Line   \nSecond  ") == "Line\nSecond"
 
-    def test_mehrfache_leerzeilen_werden_zusammengefasst(self):
+    def test_multiple_blank_lines_are_collapsed(self):
         assert normalize("a\n\n\n\nb") == "a\n\nb"
 
-    def test_leerer_text(self):
+    def test_empty_text(self):
         assert normalize("   \n\n  ") == ""

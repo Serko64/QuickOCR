@@ -1,11 +1,11 @@
-"""Erzeugt aus den SVG-Quellen die plattformspezifischen Icon-Formate.
+"""Generates the platform-specific icon formats from the SVG sources.
 
     python packaging/make_icons.py
 
-Rasterisiert wird mit Qt (ist ohnehin eine Abhaengigkeit), geschrieben mit
-Pillow. Das ``.icns`` fuer macOS baut ``iconutil`` aus dem erzeugten
-``.iconset``-Ordner - dieses Werkzeug gibt es nur auf dem Mac, deshalb wird
-dieser Schritt auf anderen Systemen uebersprungen.
+Rasterization uses Qt (already a dependency), written out with Pillow. The
+macOS ``.icns`` is built from the generated ``.iconset`` folder via
+``iconutil`` - that tool only exists on the Mac, so this step is skipped on
+other systems.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def rasterize(svg: Path, size: int, target: Path) -> None:
 
     target.parent.mkdir(parents=True, exist_ok=True)
     if not image.save(str(target), "PNG"):
-        raise RuntimeError(f"Konnte {target} nicht schreiben")
+        raise RuntimeError(f"Could not write {target}")
 
 
 def build_png_set() -> dict[int, Path]:
@@ -51,7 +51,7 @@ def build_png_set() -> dict[int, Path]:
         target = out / f"quickocr-{size}.png"
         rasterize(SOURCE, size, target)
         result[size] = target
-    print(f"{len(result)} PNG-Groessen -> {out}")
+    print(f"{len(result)} PNG sizes -> {out}")
     return result
 
 
@@ -61,14 +61,14 @@ def build_ico(pngs: dict[int, Path]) -> None:
     target = ASSETS / "quickocr.ico"
     base = Image.open(pngs[256]).convert("RGBA")
     base.save(target, format="ICO", sizes=[(s, s) for s in ICO_SIZES])
-    print(f"Windows-Icon -> {target}")
+    print(f"Windows icon -> {target}")
 
 
 def build_icns(pngs: dict[int, Path]) -> None:
     iconset = ASSETS / "quickocr.iconset"
     iconset.mkdir(parents=True, exist_ok=True)
 
-    # Namensschema von iconutil: je Groesse eine normale und eine @2x-Variante.
+    # iconutil's naming scheme: a normal and an @2x variant per size.
     for size in [16, 32, 128, 256, 512]:
         (iconset / f"icon_{size}x{size}.png").write_bytes(pngs[size].read_bytes())
         double = size * 2
@@ -76,19 +76,19 @@ def build_icns(pngs: dict[int, Path]) -> None:
             (iconset / f"icon_{size}x{size}@2x.png").write_bytes(pngs[double].read_bytes())
 
     if sys.platform != "darwin":
-        print(f"Iconset -> {iconset} (.icns braucht iconutil auf macOS)")
+        print(f"Iconset -> {iconset} (.icns needs iconutil on macOS)")
         return
 
     target = ASSETS / "quickocr.icns"
     subprocess.run(
         ["iconutil", "-c", "icns", str(iconset), "-o", str(target)], check=True
     )
-    print(f"macOS-Icon -> {target}")
+    print(f"macOS icon -> {target}")
 
 
 def main() -> int:
     if not SOURCE.exists():
-        print(f"Quelle fehlt: {SOURCE}", file=sys.stderr)
+        print(f"Source missing: {SOURCE}", file=sys.stderr)
         return 1
     pngs = build_png_set()
     build_ico(pngs)

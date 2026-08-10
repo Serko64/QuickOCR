@@ -1,6 +1,8 @@
-"""Abbildung unserer Hotkey-Notation auf Win32 Virtual-Key-Codes."""
+"""Mapping our hotkey notation onto Win32 virtual key codes."""
 
 from __future__ import annotations
+
+from PySide6.QtCore import QCoreApplication
 
 from quickocr.platform.base import Hotkey, HotkeyError
 
@@ -8,14 +10,14 @@ MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
 MOD_SHIFT = 0x0004
 MOD_WIN = 0x0008
-#: Verhindert, dass ein gehaltener Hotkey eine Flut von Aufnahmen ausloest.
+#: Prevents a held-down hotkey from firing a flood of captures.
 MOD_NOREPEAT = 0x4000
 
 _MODIFIER_FLAGS = {
     "Ctrl": MOD_CONTROL,
     "Alt": MOD_ALT,
     "Shift": MOD_SHIFT,
-    # Auf Windows gibt es kein Cmd - die Taste heisst Windows-Taste.
+    # Windows has no Cmd key - the equivalent is the Windows key.
     "Cmd": MOD_WIN,
 }
 
@@ -47,12 +49,16 @@ _NAMED_KEYS = {
 
 
 def to_win32(hotkey: Hotkey) -> tuple[int, int]:
-    """(modifiers, virtual key code) fuer RegisterHotKey."""
+    """(modifiers, virtual key code) for RegisterHotKey."""
     flags = MOD_NOREPEAT
     for modifier in hotkey.modifiers:
         flag = _MODIFIER_FLAGS.get(modifier)
         if flag is None:
-            raise HotkeyError(f"Modifier {modifier!r} gibt es unter Windows nicht")
+            raise HotkeyError(
+                QCoreApplication.translate("Hotkey", "Modifier {0!r} gibt es unter Windows nicht").format(
+                    modifier
+                )
+            )
         flags |= flag
 
     key = hotkey.key
@@ -68,4 +74,8 @@ def to_win32(hotkey: Hotkey) -> tuple[int, int]:
         if 1 <= number <= 24:
             return flags, 0x70 + number - 1
 
-    raise HotkeyError(f"Taste {key!r} wird unter Windows nicht unterstuetzt")
+    raise HotkeyError(
+        QCoreApplication.translate(
+            "Hotkey", "Taste {0!r} wird unter Windows nicht unterstuetzt"
+        ).format(key)
+    )

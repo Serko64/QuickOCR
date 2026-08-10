@@ -1,16 +1,16 @@
-"""Bereichsauswahl per Overlay.
+"""Area selection via overlay.
 
-Ablauf: Beim Hotkey wird zuerst der Bildschirm aufgenommen und *danach* das
-Overlay geoeffnet, das dieses eingefrorene Bild abgedunkelt anzeigt. Dadurch
+Flow: on hotkey, the screen is captured first, and *then* the overlay opens,
+showing that frozen image dimmed. As a result
 
-* landet das Overlay nie im Screenshot,
-* steht das Bild waehrend der Auswahl still (keine Animationen, keine Cursor),
-* wird nur einmal aufgenommen statt zweimal.
+* the overlay never ends up in the screenshot,
+* the image stays still during selection (no animations, no cursor),
+* only one capture happens instead of two.
 
-Pro Monitor gibt es ein eigenes randloses Fenster. Zieht der Nutzer ueber die
-Monitorgrenze, behaelt Qt den Maus-Grab beim zuerst geklickten Fenster; die
-Auswahl wird deshalb durchgehend in globalen (logischen) Koordinaten gefuehrt
-und jedes Fenster rechnet sie sich selbst in seine lokale Sicht um.
+Each monitor gets its own borderless window. If the user drags across a
+monitor boundary, Qt keeps the mouse grab on the window that was clicked
+first; the selection is therefore tracked entirely in global (logical)
+coordinates, and each window converts it to its own local view itself.
 """
 
 from __future__ import annotations
@@ -43,12 +43,12 @@ HANDLE_COLOR = QColor(255, 255, 255)
 LABEL_BG = QColor(20, 20, 22, 220)
 HINT_BG = QColor(20, 20, 22, 200)
 
-#: Kleiner als das ist mit hoher Wahrscheinlichkeit ein Fehlklick, kein Bereich.
+#: Anything smaller than this is most likely a stray click, not an area.
 MIN_SELECTION = 4
 
 
 class _ScreenOverlay(QWidget):
-    """Ein Vollbildfenster auf genau einem Monitor."""
+    """A fullscreen window on exactly one monitor."""
 
     def __init__(self, captured: CapturedScreen, controller: "SelectionOverlay") -> None:
         super().__init__(None)
@@ -69,14 +69,14 @@ class _ScreenOverlay(QWidget):
 
     @property
     def origin(self) -> QPoint:
-        """Linke obere Ecke dieses Monitors in globalen logischen Koordinaten."""
+        """Top-left corner of this monitor in global logical coordinates."""
         return QPoint(self._screen_info.logical.x, self._screen_info.logical.y)
 
     def place(self) -> None:
         logical = self._screen_info.logical
         self.setGeometry(QRect(logical.x, logical.y, logical.w, logical.h))
 
-    # ------------------------------------------------------------- Eingabe
+    # ------------------------------------------------------------------- Input
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.RightButton:
@@ -98,7 +98,7 @@ class _ScreenOverlay(QWidget):
         else:
             super().keyPressEvent(event)
 
-    # ------------------------------------------------------------ Zeichnen
+    # ---------------------------------------------------------------- Painting
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
@@ -116,8 +116,8 @@ class _ScreenOverlay(QWidget):
             self._draw_hint(painter)
             return
 
-        # Abdunkeln - aber nicht im ausgewaehlten Bereich, damit man dort das
-        # Original in voller Helligkeit beurteilen kann.
+        # Dim everything - except the selected area, so it can be judged at
+        # full brightness against the original.
         for band in (
             QRect(0, 0, self.width(), local.top()),
             QRect(0, local.bottom() + 1, self.width(), self.height() - local.bottom() - 1),
@@ -151,7 +151,7 @@ class _ScreenOverlay(QWidget):
         metrics = painter.fontMetrics()
         box = metrics.boundingRect(text).adjusted(-6, -4, 6, 4)
 
-        # Label bevorzugt unter die Auswahl; am unteren Bildrand darueber.
+        # Label prefers below the selection; above it near the bottom edge.
         y = local.bottom() + 6
         if y + box.height() > self.height():
             y = max(0, local.top() - box.height() - 6)
@@ -166,7 +166,7 @@ class _ScreenOverlay(QWidget):
         if not self._controller.show_hint_on(self):
             return
 
-        text = "Bereich aufziehen  ·  Esc oder Rechtsklick bricht ab"
+        text = self.tr("Bereich aufziehen  ·  Esc oder Rechtsklick bricht ab")
         font = QFont()
         font.setPointSize(12)
         painter.setFont(font)
@@ -182,9 +182,9 @@ class _ScreenOverlay(QWidget):
 
 
 class SelectionOverlay(QObject):
-    """Steuert alle Monitor-Overlays und liefert die getroffene Auswahl."""
+    """Controls all monitor overlays and delivers the resulting selection."""
 
-    selected = Signal(object)  # core.geometry.Rect in globalen logischen Koordinaten
+    selected = Signal(object)  # core.geometry.Rect in global logical coordinates
     cancelled = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -202,7 +202,7 @@ class SelectionOverlay(QObject):
         if self._active:
             return
         if not captures:
-            log.error("Keine Bildschirmaufnahme vorhanden - Overlay wird nicht geoeffnet")
+            log.error("No screen capture available - not opening the overlay")
             self.cancelled.emit()
             return
 
@@ -218,8 +218,8 @@ class SelectionOverlay(QObject):
             window.raise_()
             self._windows.append(window)
 
-        # Der Monitor unter dem Mauszeiger bekommt den Fokus - dort erwartet
-        # der Nutzer die Tastatureingabe (Esc).
+        # The monitor under the mouse cursor gets keyboard focus - that's
+        # where the user expects keyboard input (Esc) to go.
         focus_window = self._window_under_cursor() or (self._windows[0] if self._windows else None)
         if focus_window is not None:
             focus_window.activateWindow()
@@ -227,10 +227,11 @@ class SelectionOverlay(QObject):
 
     @staticmethod
     def _assign_screen(window: _ScreenOverlay, captured: CapturedScreen) -> None:
-        """Fenster explizit dem richtigen QScreen zuordnen.
+        """Explicitly assign the window to the correct QScreen.
 
-        Ohne das landet ein Fenster gelegentlich auf dem Hauptmonitor und
-        bekaeme dessen devicePixelRatio - das Bild waere dann falsch skaliert.
+        Without this, a window occasionally ends up on the primary monitor
+        and picks up its devicePixelRatio - the image would then be scaled
+        incorrectly.
         """
         handle = window.windowHandle()
         if handle is None:
@@ -250,13 +251,13 @@ class SelectionOverlay(QObject):
         return None
 
     def show_hint_on(self, window: _ScreenOverlay) -> bool:
-        """Hinweistext nur einmal zeigen - und zwar dort, wo die Maus steht."""
+        """Show the hint text only once - and on whichever monitor the mouse is on."""
         if self._start is not None:
             return False
         target = self._window_under_cursor()
         return window is (target or (self._windows[0] if self._windows else None))
 
-    # -------------------------------------------------------- Drag-Verlauf
+    # ---------------------------------------------------------------- Drag flow
 
     def begin(self, point: QPoint) -> None:
         self._start = point
@@ -277,7 +278,7 @@ class SelectionOverlay(QObject):
         self._teardown()
 
         if rect is None or rect.width() < MIN_SELECTION or rect.height() < MIN_SELECTION:
-            log.info("Auswahl zu klein (%s) - abgebrochen", rect)
+            log.info("Selection too small (%s) - cancelled", rect)
             self.cancelled.emit()
             return
 

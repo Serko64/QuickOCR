@@ -1,16 +1,18 @@
-"""Abbildung unserer Hotkey-Notation auf Carbon-Keycodes und -Modifier.
+"""Mapping our hotkey notation onto Carbon key codes and modifiers.
 
-Carbon-Keycodes sind *physische* Tastenpositionen, keine Zeichen. Die Tabelle
-entspricht dem US-ANSI-Layout - genau wie ``RegisterEventHotKey`` es erwartet.
-Auf einer deutschen Tastatur liegen Y und Z dadurch vertauscht; das ist das
-dokumentierte Verhalten der API und gilt fuer alle Programme gleichermassen.
+Carbon key codes are *physical* key positions, not characters. The table
+matches the US-ANSI layout - exactly what ``RegisterEventHotKey`` expects. On
+a German keyboard, Y and Z end up swapped as a result; that's the documented
+behavior of the API and applies to every program equally.
 """
 
 from __future__ import annotations
 
+from PySide6.QtCore import QCoreApplication
+
 from quickocr.platform.base import Hotkey, HotkeyError
 
-# Carbon-Modifier aus <HIToolbox/Events.h>
+# Carbon modifiers from <HIToolbox/Events.h>
 CMD_KEY = 0x0100
 SHIFT_KEY = 0x0200
 OPTION_KEY = 0x0800
@@ -45,16 +47,22 @@ _KEY_CODES = {
 
 
 def to_carbon(hotkey: Hotkey) -> tuple[int, int]:
-    """(Carbon-Modifier, Carbon-Keycode) fuer RegisterEventHotKey."""
+    """(Carbon modifier, Carbon key code) for RegisterEventHotKey."""
     flags = 0
     for modifier in hotkey.modifiers:
         flag = _MODIFIER_FLAGS.get(modifier)
         if flag is None:
-            raise HotkeyError(f"Unbekannter Modifier: {modifier!r}")
+            raise HotkeyError(
+                QCoreApplication.translate("Hotkey", "Unbekannter Modifier: {0!r}").format(modifier)
+            )
         flags |= flag
 
     key = hotkey.key
     code = _KEY_CODES.get(key.upper() if len(key) == 1 else key.capitalize())
     if code is None:
-        raise HotkeyError(f"Taste {key!r} wird unter macOS nicht unterstuetzt")
+        raise HotkeyError(
+            QCoreApplication.translate("Hotkey", "Taste {0!r} wird unter macOS nicht unterstuetzt").format(
+                key
+            )
+        )
     return flags, code

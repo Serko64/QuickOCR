@@ -1,8 +1,8 @@
-"""Zwischenablage.
+"""Clipboard access.
 
-Qt liefert Unicode korrekt in beide Richtungen; die einzige Fallgrube ist die
-Zeilenende-Konvention. Windows-Anwendungen erwarten in der Zwischenablage CRLF,
-sonst landet mehrzeiliger Text z.B. in Notepad als eine einzige Zeile.
+Qt handles Unicode correctly in both directions; the only pitfall is the
+line-ending convention. Windows applications expect CRLF in the clipboard,
+otherwise multi-line text ends up as a single line in e.g. Notepad.
 """
 
 from __future__ import annotations
@@ -21,24 +21,24 @@ def _for_platform(text: str) -> str:
 
 
 def copy_text(text: str) -> bool:
-    """Text in die Zwischenablage legen. False, wenn nichts zu kopieren war."""
+    """Put text on the clipboard. Returns False if there was nothing to copy."""
     if not text:
         return False
 
     clipboard = QGuiApplication.clipboard()
-    if clipboard is None:  # pragma: no cover - nur ohne QGuiApplication
-        log.error("Keine Zwischenablage verfuegbar")
+    if clipboard is None:  # pragma: no cover - only without a QGuiApplication
+        log.error("No clipboard available")
         return False
 
     payload = _for_platform(text)
     clipboard.setText(payload, QClipboard.Mode.Clipboard)
 
-    # X11/Wayland kennen zusaetzlich die Selection-Ablage; unter Windows und
-    # macOS ist der Aufruf ein No-op, schadet dort aber nicht.
+    # X11/Wayland additionally have the selection buffer; on Windows and
+    # macOS this call is a no-op but doesn't hurt.
     if clipboard.supportsSelection():
         clipboard.setText(payload, QClipboard.Mode.Selection)
 
-    log.info("%d Zeichen in die Zwischenablage kopiert", len(text))
+    log.info("Copied %d characters to the clipboard", len(text))
     return True
 
 

@@ -1,7 +1,7 @@
-"""Tray-Icon (Windows) bzw. Menu-Bar-Eintrag (macOS).
+"""Tray icon (Windows) / menu bar entry (macOS).
 
-Qt bildet beides auf `QSystemTrayIcon` ab - auf macOS erscheint es automatisch
-in der Menuleiste. Ein Hauptfenster gibt es bewusst nicht.
+Qt maps both onto `QSystemTrayIcon` - on macOS it automatically shows up in
+the menu bar. There is deliberately no main window.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 from quickocr import APP_NAME, APP_VERSION
 from quickocr.core.config.settings import Settings
 from quickocr.core.ocr import models as model_registry
+from quickocr.core.ocr.models import tr_language_label, tr_tier_description, tr_tier_label
 from quickocr.platform.base import Hotkey, HotkeyError
 from quickocr.ui.icons import tray_icon
 
@@ -48,37 +49,37 @@ class TrayMenu(QObject):
     def hide(self) -> None:
         self.tray.hide()
 
-    # ------------------------------------------------------------- Aufbau
+    # --------------------------------------------------------------- Building
 
     def _build_menu(self) -> None:
-        self._capture_action = QAction("Text erfassen", self)
+        self._capture_action = QAction(self.tr("Text erfassen"), self)
         self._capture_action.triggered.connect(self.capture_requested)
         self._menu.addAction(self._capture_action)
 
-        self._copy_again = QAction("Letztes Ergebnis erneut kopieren", self)
+        self._copy_again = QAction(self.tr("Letztes Ergebnis erneut kopieren"), self)
         self._copy_again.setEnabled(False)
         self._copy_again.triggered.connect(self.last_result_requested)
         self._menu.addAction(self._copy_again)
 
         self._menu.addSeparator()
 
-        model_menu = self._menu.addMenu("Modell")
+        model_menu = self._menu.addMenu(self.tr("Modell"))
         self._tier_group = QActionGroup(self)
         self._tier_group.setExclusive(True)
         for key, tier in model_registry.MODEL_TIERS.items():
-            action = QAction(tier.label, self, checkable=True)
+            action = QAction(tr_tier_label(tier), self, checkable=True)
             action.setData(key)
-            action.setToolTip(tier.description)
+            action.setToolTip(tr_tier_description(tier))
             action.setChecked(key == self._settings.model_tier)
             action.triggered.connect(lambda _checked, k=key: self.tier_selected.emit(k))
             self._tier_group.addAction(action)
             model_menu.addAction(action)
 
-        language_menu = self._menu.addMenu("Sprache")
+        language_menu = self._menu.addMenu(self.tr("Sprache"))
         self._language_group = QActionGroup(self)
         self._language_group.setExclusive(True)
         for key, pack in model_registry.LANGUAGE_PACKS.items():
-            action = QAction(pack.label, self, checkable=True)
+            action = QAction(tr_language_label(pack), self, checkable=True)
             action.setData(key)
             action.setChecked(key == self._settings.language)
             action.triggered.connect(lambda _checked, k=key: self.language_selected.emit(k))
@@ -87,7 +88,7 @@ class TrayMenu(QObject):
 
         self._menu.addSeparator()
 
-        settings_action = QAction("Einstellungen ...", self)
+        settings_action = QAction(self.tr("Einstellungen ..."), self)
         settings_action.triggered.connect(self.settings_requested)
         self._menu.addAction(settings_action)
 
@@ -97,13 +98,13 @@ class TrayMenu(QObject):
 
         self._menu.addSeparator()
 
-        quit_action = QAction(f"{APP_NAME} beenden", self)
+        quit_action = QAction(self.tr("{0} beenden").format(APP_NAME), self)
         quit_action.triggered.connect(self.quit_requested)
         self._menu.addAction(quit_action)
 
         self.update_settings(self._settings)
 
-    # ------------------------------------------------------------ Zustand
+    # ---------------------------------------------------------------- State
 
     def update_settings(self, settings: Settings) -> None:
         self._settings = settings
@@ -112,7 +113,7 @@ class TrayMenu(QObject):
             shortcut = Hotkey.parse(settings.hotkey).display
         except HotkeyError:
             shortcut = settings.hotkey
-        self._capture_action.setText(f"Text erfassen\t{shortcut}")
+        self._capture_action.setText(self.tr("Text erfassen\t{0}").format(shortcut))
         self.tray.setToolTip(f"{APP_NAME} {APP_VERSION}  ·  {shortcut}")
 
         for action in self._tier_group.actions():
@@ -133,8 +134,8 @@ class TrayMenu(QObject):
         if text:
             preview = text.strip().splitlines()[0][:40] if text.strip() else ""
             self._copy_again.setText(
-                f"Letztes Ergebnis erneut kopieren  ({preview}…)" if preview
-                else "Letztes Ergebnis erneut kopieren"
+                self.tr("Letztes Ergebnis erneut kopieren  ({0}…)").format(preview) if preview
+                else self.tr("Letztes Ergebnis erneut kopieren")
             )
 
     @property
@@ -142,7 +143,7 @@ class TrayMenu(QObject):
         return self._last_text
 
     def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
-        # Doppelklick auf das Symbol startet direkt eine Aufnahme. Auf macOS
-        # oeffnet ein einfacher Klick immer das Menue - das macht das System.
+        # A double-click on the icon starts a capture directly. On macOS a
+        # single click always opens the menu - that's handled by the system.
         if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
             self.capture_requested.emit()

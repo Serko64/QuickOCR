@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Installiert QuickOCR fuer den aktuellen Benutzer (keine Root-Rechte noetig).
-# Wird aus dem entpackten Release-Tarball heraus ausgefuehrt:
+# Installs QuickOCR for the current user (no root rights needed).
+# Run from inside the extracted release tarball:
 #
 #   tar xzf QuickOCR-1.0.0-linux-x86_64.tar.gz
 #   cd QuickOCR-1.0.0-linux-x86_64
@@ -15,7 +15,7 @@ BIN_DIR="${HOME}/.local/bin"
 APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
 
-echo "==> Installiere nach $PREFIX"
+echo "==> Installing to $PREFIX"
 mkdir -p "$PREFIX" "$BIN_DIR" "$APPS_DIR" "$ICON_DIR"
 rm -rf "$PREFIX"/*
 cp -R "$HERE/QuickOCR/." "$PREFIX/"
@@ -35,10 +35,9 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 
 echo
-echo "Fertig. QuickOCR steht im Anwendungsmenue und laesst sich mit"
+echo "Done. QuickOCR is in the application menu and can be started with"
 echo "  $BIN_DIR/QuickOCR"
-echo "starten. Falls '$BIN_DIR' nicht in PATH steht, dem PATH in der Shell-"
-echo "Konfiguration hinzufuegen."
+echo "If '$BIN_DIR' isn't on PATH, add it in your shell configuration."
 echo
-echo "Hinweis: QuickOCR braucht eine X11-Sitzung (kein reines Wayland) fuer"
-echo "globale Tastenkuerzel und Bildschirmaufnahme."
+echo "Note: QuickOCR needs an X11 session (not pure Wayland) for global"
+echo "keyboard shortcuts and screen capture."

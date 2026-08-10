@@ -1,4 +1,4 @@
-"""Icon-Beschaffung fuer Fenster und Tray/Menu Bar."""
+"""Icon acquisition for windows and tray/menu bar."""
 
 from __future__ import annotations
 
@@ -12,38 +12,46 @@ from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap
 
 log = logging.getLogger(__name__)
 
-#: Groessen, in denen jedes SVG gerastert wird - deckt Tray (16-32px) und
-#: Fenster-/Taskleisten-Darstellung (48-256px) in einer QIcon ab.
+#: Sizes each SVG is rasterized at - covers tray (16-32px) and window/taskbar
+#: display (48-256px) in a single QIcon.
 _ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
-def assets_dir() -> Path:
-    """Asset-Verzeichnis - im PyInstaller-Build liegt es unter ``sys._MEIPASS``."""
+def assets_root() -> Path:
+    """Root of all bundled assets (icons, translations, ...).
+
+    In a PyInstaller build this lives under ``sys._MEIPASS``.
+    """
     bundled = getattr(sys, "_MEIPASS", None)
     if bundled:
-        return Path(bundled) / "assets" / "icons"
-    return Path(__file__).resolve().parents[3] / "assets" / "icons"
+        return Path(bundled) / "assets"
+    return Path(__file__).resolve().parents[3] / "assets"
+
+
+def assets_dir() -> Path:
+    """Icon subdirectory - see `assets_root()`."""
+    return assets_root() / "icons"
 
 
 def _svg_icon(path: Path) -> QIcon | None:
-    """SVG in eine QIcon rastern - ueber QSvgRenderer, nicht ueber QIcon(pfad).
+    """Rasterize an SVG into a QIcon - via QSvgRenderer, not QIcon(path).
 
-    QIcon(str(svg_pfad)) haengt am Qt-Bildformat-Plugin fuer SVG. Das ist auf
-    manchen Installationen (abhaengig von PATH/Plugin-Suchpfad) nicht auffindbar,
-    obwohl das QtSvg-Modul selbst vorhanden ist - QIcon liefert dann still ein
-    leeres Icon und Qt meldet nur "No Icon set", ohne dass die App abstuerzt.
-    QSvgRenderer haengt nicht an diesem Plugin-Mechanismus und ist deshalb die
-    zuverlaessigere Wahl.
+    QIcon(str(svg_path)) depends on Qt's SVG image format plugin. On some
+    installations (depending on PATH/plugin search path) that plugin isn't
+    found even though the QtSvg module itself is present - QIcon then
+    silently returns an empty icon and Qt only logs "No Icon set" without the
+    app crashing. QSvgRenderer doesn't depend on that plugin mechanism, so
+    it's the more reliable choice.
     """
     try:
         from PySide6.QtSvg import QSvgRenderer
     except ImportError:
-        log.warning("PySide6.QtSvg nicht verfuegbar - falle auf Ersatz-Icon zurueck")
+        log.warning("PySide6.QtSvg not available - falling back to placeholder icon")
         return None
 
     renderer = QSvgRenderer(str(path))
     if not renderer.isValid():
-        log.warning("SVG nicht lesbar: %s", path)
+        log.warning("SVG not readable: %s", path)
         return None
 
     icon = QIcon()
@@ -68,12 +76,12 @@ def app_icon() -> QIcon:
 
 @lru_cache(maxsize=8)
 def tray_icon() -> QIcon:
-    """Icon fuer Tray bzw. Menu Bar.
+    """Icon for the tray / menu bar.
 
-    Auf macOS wird ein einfarbiges Template-Icon verwendet: das System faerbt es
-    passend zur Menuleiste ein und dreht es im Dunkelmodus automatisch um.
-    Unter Windows steht das Symbol auf wechselnden Hintergruenden, deshalb dort
-    das farbige App-Icon.
+    On macOS a monochrome template icon is used: the system tints it to
+    match the menu bar and automatically inverts it in dark mode. On
+    Windows the icon sits on varying backgrounds, so the colored app icon
+    is used there instead.
     """
     if sys.platform == "darwin":
         icon = _svg_icon(assets_dir() / "tray-template.svg")
@@ -84,8 +92,8 @@ def tray_icon() -> QIcon:
 
 
 def _fallback_pixmap(size: int, background: QColor, foreground: QColor) -> QPixmap:
-    """Notnagel, falls die SVG-Dateien fehlen oder nicht renderbar sind - die
-    App bekommt so in jedem Fall ein sichtbares Tray-Icon."""
+    """Last resort if the SVG files are missing or unrenderable - this way
+    the app always ends up with a visible tray icon."""
     pixmap = QPixmap(QSize(size, size))
     pixmap.fill(Qt.GlobalColor.transparent)
 

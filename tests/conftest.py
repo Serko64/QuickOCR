@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-# Tests sollen auch ohne vorheriges `pip install -e .` laufen.
+# Tests should also run without a prior `pip install -e .`.
 SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
@@ -13,11 +13,11 @@ if str(SRC) not in sys.path:
 
 @pytest.fixture
 def text_image():
-    """Rendert einen bekannten deutschen Text als BGR-Bild.
+    """Render known German text as a BGR image.
 
-    Der Text enthaelt bewusst Umlaute, Eszett und Sonderzeichen - genau die
-    Stellen, an denen ein falsches Sprachmodell oder eine kaputte
-    Encoding-Kette auffliegt.
+    The text deliberately includes umlauts, eszett, and special characters -
+    exactly the spots where a wrong language model or a broken encoding
+    chain would show up.
     """
     import numpy as np
     from PIL import Image, ImageDraw
@@ -53,4 +53,4 @@ def _load_font(size: int):
                 return ImageFont.truetype(path, size)
             except OSError:
                 continue
-    pytest.skip("Keine skalierbare Schriftart gefunden")
+    pytest.skip("No scalable font found")

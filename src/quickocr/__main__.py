@@ -1,8 +1,8 @@
-"""Einstiegspunkt.
+"""Entry point.
 
-Die Reihenfolge ist hier nicht beliebig: die DPI-Awareness muss stehen, *bevor*
-das erste Qt-Objekt existiert, sonst arbeitet Qt den ganzen Prozess ueber mit
-virtualisierten Koordinaten.
+The order here isn't arbitrary: DPI awareness must be set *before* the first
+Qt object exists, otherwise Qt runs the whole process with virtualized
+coordinates.
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ def setup_logging(verbose: bool = False) -> None:
             logfile, maxBytes=1_000_000, backupCount=2, encoding="utf-8"
         )
     ]
-    # Ohne Konsole (pythonw.exe, .app-Bundle) ist sys.stderr None - dann waere
-    # ein StreamHandler ein garantierter Absturz beim ersten Log-Aufruf.
+    # Without a console (pythonw.exe, .app bundle), sys.stderr is None - a
+    # StreamHandler would then be a guaranteed crash on the first log call.
     if sys.stderr is not None:
         handlers.append(logging.StreamHandler(sys.stderr))
 
@@ -43,17 +43,17 @@ def main() -> int:
     verbose = "--verbose" in sys.argv or "-v" in sys.argv
     setup_logging(verbose)
     log = logging.getLogger("quickocr")
-    log.info("%s %s startet auf %s", APP_NAME, APP_VERSION, sys.platform)
+    log.info("%s %s starting on %s", APP_NAME, APP_VERSION, sys.platform)
 
-    # Muss vor jedem Qt-Import-Nebeneffekt passieren.
+    # Must happen before any Qt import side effects.
     factory.prepare_process()
 
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QCoreApplication, Qt
     from PySide6.QtWidgets import QApplication
 
     from quickocr.app import QuickOcrApp, system_tray_available
     from quickocr.ui import notify
-    from quickocr.ui.icons import app_icon
+    from quickocr.ui.icons import app_icon, assets_root
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
@@ -61,30 +61,62 @@ def main() -> int:
     app.setOrganizationName(APP_ORG)
     app.setApplicationVersion(APP_VERSION)
     app.setWindowIcon(app_icon())
-    # Ohne das beendet Qt die Anwendung, sobald der letzte Dialog zugeht -
-    # eine Tray-Anwendung soll aber genau dann weiterlaufen.
+    # Without this, Qt quits the app as soon as the last dialog closes -
+    # a tray app should keep running at that point.
     app.setQuitOnLastWindowClosed(False)
 
     if sys.platform == "darwin":
-        # Kein Dock-Symbol; die App lebt in der Menuleiste.
+        # No dock icon; the app lives in the menu bar.
         app.setAttribute(Qt.ApplicationAttribute.AA_DontShowIconsInMenus, False)
+
+    settings = Settings.load()
+    log.info("Settings: hotkey=%s model=%s language=%s",
+             settings.hotkey, settings.model_tier, settings.language)
+
+    load_translator(app, settings.ui_language, assets_root())
 
     if not system_tray_available():
         notify.error_dialog(
-            "Kein Infobereich",
-            "Auf diesem System ist kein Infobereich (Tray) verfuegbar. "
-            "QuickOCR braucht ihn fuer sein Menue.",
+            QCoreApplication.translate("Main", "Kein Infobereich"),
+            QCoreApplication.translate(
+                "Main",
+                "Auf diesem System ist kein Infobereich (Tray) verfuegbar. "
+                "QuickOCR braucht ihn fuer sein Menue.",
+            ),
         )
         return 1
-
-    settings = Settings.load()
-    log.info("Einstellungen: Hotkey=%s Modell=%s Sprache=%s",
-             settings.hotkey, settings.model_tier, settings.language)
 
     quickocr = QuickOcrApp(settings)
     quickocr.start()
 
     return app.exec()
+
+
+def load_translator(app, ui_language: str, assets_root_path) -> None:
+    """Load the translation for the UI language.
+
+    German is the code's own source language - without a loaded translator,
+    Qt automatically shows exactly that text, so loading one for "de" is
+    neither needed nor useful. A language change only takes effect after a
+    restart (see the hint text in the settings dialog): Qt doesn't
+    retranslate already-built widgets automatically, and retrofitting every
+    open window would be extra, error-prone effort with no real benefit for
+    a tray app.
+    """
+    if ui_language == "de":
+        return
+
+    from PySide6.QtCore import QTranslator
+
+    translator = QTranslator(app)
+    qm_path = assets_root_path / "i18n"
+    if translator.load(f"quickocr_{ui_language}", str(qm_path)):
+        app.installTranslator(translator)
+        logging.getLogger("quickocr").info("Translation loaded: %s", ui_language)
+    else:
+        logging.getLogger("quickocr").warning(
+            "Translation for %r not found under %s", ui_language, qm_path
+        )
 
 
 if __name__ == "__main__":

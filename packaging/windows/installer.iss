@@ -1,11 +1,11 @@
-; Inno Setup Skript fuer QuickOCR
+; Inno Setup script for QuickOCR
 ;
-; Voraussetzung: `pyinstaller packaging/quickocr.spec` wurde ausgefuehrt,
-; sodass dist\QuickOCR\ existiert.
+; Prerequisite: `pyinstaller packaging/quickocr.spec` has been run, so
+; dist\QuickOCR\ exists.
 ;
 ;   iscc packaging\windows\installer.iss
 ;
-; Ergebnis: dist\QuickOCR-1.0.0-Setup.exe
+; Result: dist\QuickOCR-1.0.0-Setup.exe
 
 #define AppName "QuickOCR"
 #define AppVersion "1.0.0"
@@ -24,8 +24,8 @@ OutputBaseFilename={#AppName}-{#AppVersion}-Setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; Installation ins Benutzerprofil braucht keine Administratorrechte. Wer
-; systemweit installieren will, waehlt das im Assistenten selbst.
+; Installing into the user profile needs no administrator rights. Anyone
+; who wants a system-wide install can choose that in the wizard.
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -55,8 +55,8 @@ Name: "{userstartup}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: startu
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Heruntergeladene OCR-Modelle liegen im Benutzer-Cache und wuerden sonst
-; als verwaiste Daten zurueckbleiben.
+; Downloaded OCR models live in the user cache and would otherwise be left
+; behind as orphaned data.
 Type: filesandordirs; Name: "{localappdata}\QuickOCR"
 
 [Code]
@@ -64,7 +64,7 @@ function InitializeSetup(): Boolean;
 var
   ResultCode: Integer;
 begin
-  // Eine noch laufende Instanz haelt die Programmdateien offen.
+  // A still-running instance keeps the program files locked.
   Exec('taskkill.exe', '/F /IM {#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := True;
 end;

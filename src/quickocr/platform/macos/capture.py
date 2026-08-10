@@ -1,16 +1,16 @@
-"""Screen-Capture unter macOS.
+"""Screen capture on macOS.
 
-Aufgenommen wird pro Display. Die Zuordnung QScreen -> CGDirectDisplayID laeuft
-ueber ``CGDisplayBounds``, das dieselben Punkt-Koordinaten liefert, die auch Qt
-als logische Geometrie meldet - eine Zuordnung ueber Reihenfolge oder Groesse
-waere bei mehreren gleichen Displays mehrdeutig.
+Captured per display. QScreen -> CGDirectDisplayID mapping runs through
+``CGDisplayBounds``, which reports the same point coordinates Qt uses for
+logical geometry - matching by order or size would be ambiguous with
+multiple identical displays.
 
-Auf Retina-Displays liefert Quartz das Bild in *nativen* Pixeln (also 2x der
-Punktgroesse). Genau deshalb rechnet `ScreenInfo` mit dem gemessenen
-Groessenverhaeltnis und nicht mit einem angenommenen Faktor.
+On Retina displays, Quartz returns the image in *native* pixels (i.e. 2x the
+point size). That's exactly why `ScreenInfo` computes the measured size
+ratio instead of assuming a fixed factor.
 
-Fallback ist das mitgelieferte ``screencapture``-Werkzeug: es kommt ohne
-zusaetzliche Abhaengigkeiten aus und loest denselben Berechtigungsdialog aus.
+The fallback is the bundled ``screencapture`` tool: it needs no extra
+dependencies and triggers the same permission dialog.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ class MacScreenCapture:
             if image is None:
                 image = self._grab_cli(index)
             if image is None:
-                log.warning("Display %s konnte nicht aufgenommen werden", screen.name)
+                log.warning("Could not capture display %s", screen.name)
                 continue
 
             actual = ScreenInfo(
@@ -80,14 +80,14 @@ class MacScreenCapture:
                 )
             return result
         except Exception as exc:  # pragma: no cover
-            log.warning("Display-Liste nicht abrufbar: %s", exc)
+            log.warning("Could not retrieve display list: %s", exc)
             return {}
 
     @staticmethod
     def _match_display(
         screen: ScreenInfo, displays: dict[int, tuple[float, float, float, float]]
     ) -> int | None:
-        """Display anhand seiner Punkt-Geometrie zuordnen (Toleranz gegen Rundung)."""
+        """Match a display by its point geometry (tolerant of rounding)."""
         best: tuple[float, int] | None = None
         for display_id, (x, y, w, h) in displays.items():
             distance = (
@@ -117,8 +117,8 @@ class MacScreenCapture:
         try:
             image_ref = CGDisplayCreateImage(display_id)
             if image_ref is None:
-                # Fast immer: die Bildschirmaufnahme-Berechtigung fehlt.
-                log.warning("CGDisplayCreateImage lieferte nichts (Berechtigung?)")
+                # Almost always means the screen recording permission is missing.
+                log.warning("CGDisplayCreateImage returned nothing (permission?)")
                 return None
 
             width = CGImageGetWidth(image_ref)
@@ -127,19 +127,19 @@ class MacScreenCapture:
             data = CGDataProviderCopyData(CGImageGetDataProvider(image_ref))
 
             buffer = np.frombuffer(bytes(data), dtype=np.uint8)
-            # Quartz padded Zeilen auf ein Vielfaches - deshalb ueber stride
-            # indizieren und erst danach auf die echte Breite beschneiden.
+            # Quartz pads rows to a multiple - index via stride first, then
+            # crop to the real width.
             buffer = buffer[: stride * height].reshape((height, stride // 4, 4))
             return np.ascontiguousarray(buffer[:, :width, :3])
         except Exception as exc:  # pragma: no cover
-            log.warning("Quartz-Aufnahme fehlgeschlagen: %s", exc)
+            log.warning("Quartz capture failed: %s", exc)
             return None
 
-    # ---------------------------------------------------------------- CLI
+    # ------------------------------------------------------------------- CLI
 
     @staticmethod
     def _grab_cli(index: int) -> np.ndarray | None:
-        """``screencapture -D`` zaehlt Displays ab 1 in der Reihenfolge des Systems."""
+        """``screencapture -D`` numbers displays starting at 1, in system order."""
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "screen.png"
             try:
@@ -150,7 +150,7 @@ class MacScreenCapture:
                     timeout=15,
                 )
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
-                log.warning("screencapture fehlgeschlagen: %s", exc)
+                log.warning("screencapture failed: %s", exc)
                 return None
 
             if not target.exists():

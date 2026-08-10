@@ -1,11 +1,10 @@
-"""Aus erkannten Textzeilen einen sinnvollen Fliesstext bauen.
+"""Build sensible flowing text from recognized text lines.
 
-RapidOCR liefert Zeilen in Detektionsreihenfolge, nicht in Lesereihenfolge, und
-kennt keine Absaetze. Diese Datei stellt die Lesereihenfolge her und entscheidet,
-wo ein echter Zeilenumbruch hingehoert und wo nur ein Umbruch durch die
-Spaltenbreite vorlag.
+RapidOCR returns lines in detection order, not reading order, and has no
+concept of paragraphs. This file restores reading order and decides where a
+line break is a real one versus just a wrap caused by column width.
 
-Bewusst Qt-frei und ohne Seiteneffekte, damit direkt testbar.
+Deliberately Qt-free and side-effect-free, so it's directly testable.
 """
 
 from __future__ import annotations
@@ -14,18 +13,18 @@ import re
 
 from quickocr.core.ocr.engine import TextLine
 
-#: Ein Zeilenende hier bedeutet: der Satz war zu Ende, Umbruch bleibt erhalten.
+#: A line ending here means the sentence was finished, so the break stays.
 _SENTENCE_END = re.compile(r"[.!?:;)\]}…\"'“”»«]\s*$")
-#: Trennstrich am Zeilenende - typisch fuer Blocksatz in PDFs und Zeitungen.
+#: Hyphen at end of line - typical for justified text in PDFs and newspapers.
 _HYPHEN_END = re.compile(r"(\w)[-‐‑]$")
 
 
 def _rows(lines: list[TextLine], tolerance: float = 0.6) -> list[list[TextLine]]:
-    """Zeilen zu visuellen Textzeilen gruppieren.
+    """Group lines into visual text rows.
 
-    Zwei Fragmente gehoeren in dieselbe Zeile, wenn sich ihre vertikalen
-    Bereiche deutlich ueberlappen - das faengt nebeneinanderstehende Kaesten
-    (z.B. Tabellenzellen) korrekt als eine Zeile ein.
+    Two fragments belong to the same row if their vertical ranges overlap
+    significantly - this correctly captures side-by-side boxes (e.g. table
+    cells) as a single row.
     """
     known = [ln for ln in lines if ln.box]
     unknown = [ln for ln in lines if not ln.box]
@@ -48,18 +47,18 @@ def _rows(lines: list[TextLine], tolerance: float = 0.6) -> list[list[TextLine]]
     for row in rows:
         row.sort(key=lambda ln: ln.left)
 
-    # Zeilen ohne Box (Modell lieferte keine Koordinaten) hinten anhaengen,
-    # statt sie stillschweigend zu verlieren.
+    # Append lines without a box (model returned no coordinates) at the end
+    # instead of silently dropping them.
     rows.extend([ln] for ln in unknown)
     return rows
 
 
 def assemble(lines: list[TextLine], mode: str = "smart") -> str:
-    """Zeilen zu einem Text zusammensetzen.
+    """Assemble lines into text.
 
-    * ``newline`` - jede visuelle Zeile bleibt eine Zeile (originalgetreu)
-    * ``space``   - alles zu einem Absatz (gut fuer einzelne Saetze)
-    * ``smart``   - Umbrueche nur dort, wo sie inhaltlich hingehoeren
+    * ``newline`` - each visual row stays its own line (verbatim)
+    * ``space``   - everything becomes one paragraph (good for single sentences)
+    * ``smart``   - breaks only where they belong semantically
     """
     texts = [" ".join(part.text.strip() for part in row if part.text.strip()) for row in _rows(lines)]
     texts = [t for t in texts if t]
@@ -81,7 +80,7 @@ def _smart_join(texts: list[str]) -> str:
 
         hyphen = _HYPHEN_END.search(prev)
         if hyphen and nxt[:1].islower():
-            # Silbentrennung aufloesen: "Bei-\nspiel" -> "Beispiel"
+            # Resolve hyphenation: "exam-\nple" -> "example"
             out = prev[:-1] + nxt
             continue
 
@@ -91,11 +90,11 @@ def _smart_join(texts: list[str]) -> str:
 
 
 def normalize(text: str) -> str:
-    """Aufraeumen vor dem Kopieren: keine Trailing-Spaces, keine Leerzeilenwueste."""
+    """Clean up before copying: no trailing spaces, no runs of blank lines."""
     lines = [ln.rstrip() for ln in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
     cleaned: list[str] = []
     for line in lines:
         if not line and cleaned and not cleaned[-1]:
-            continue  # hoechstens eine Leerzeile am Stueck
+            continue  # at most one blank line in a row
         cleaned.append(line)
     return "\n".join(cleaned).strip()

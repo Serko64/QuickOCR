@@ -1,7 +1,7 @@
-"""Persistente Einstellungen als JSON im User-Config-Verzeichnis.
+"""Persistent settings as JSON in the user config directory.
 
-Bewusst ohne QSettings: die Datei soll auf allen Plattformen am gleichen Ort
-im gleichen Format liegen und von Hand editierbar sein.
+Deliberately not using QSettings: the file should live in the same place and
+format on every platform, and be hand-editable.
 """
 
 from __future__ import annotations
@@ -51,34 +51,40 @@ def config_path() -> Path:
 
 @dataclass
 class Settings:
-    """Alle konfigurierbaren Werte. Feldnamen == JSON-Keys."""
+    """All configurable values. Field names double as the JSON keys."""
 
     # Hotkey
     hotkey: str = field(default_factory=default_hotkey)
 
     # OCR
     model_tier: str = "balanced"  # fast | balanced | accurate
-    language: str = "latin"  # siehe core.ocr.models.LANGUAGE_PACKS
+    language: str = "latin"  # see core.ocr.models.LANGUAGE_PACKS
     preload_model: bool = True
     execution_provider: str = "auto"  # auto | cpu | gpu
 
     # Preprocessing
     preprocessing_mode: str = "auto"  # auto | off | force
 
-    # Verhalten
+    # Behavior
     auto_copy: bool = True
     show_notifications: bool = True
     play_sound: bool = False
     launch_at_login: bool = False
     join_lines: str = "smart"  # smart | newline | space
 
+    # Interface
+    #: UI language (tray, dialogs) - independent of `language` (that's the
+    #: text-recognition language). "de" is the code's source language; a
+    #: change only takes effect after a restart, see `__main__.py`.
+    ui_language: str = "de"  # de | en
+
     def __post_init__(self) -> None:
         self.validate()
 
     def validate(self) -> None:
-        """Fehlerhafte Werte auf Defaults zuruecksetzen statt zu crashen."""
+        """Reset bad values to defaults instead of crashing."""
         if self.model_tier not in ("fast", "balanced", "accurate"):
-            log.warning("Unbekannte model_tier %r -> balanced", self.model_tier)
+            log.warning("Unknown model_tier %r -> balanced", self.model_tier)
             self.model_tier = "balanced"
         if self.preprocessing_mode not in ("auto", "off", "force"):
             self.preprocessing_mode = "auto"
@@ -86,6 +92,8 @@ class Settings:
             self.join_lines = "smart"
         if self.execution_provider not in ("auto", "cpu", "gpu"):
             self.execution_provider = "auto"
+        if self.ui_language not in ("de", "en"):
+            self.ui_language = "de"
         if not isinstance(self.hotkey, str) or not self.hotkey.strip():
             self.hotkey = default_hotkey()
 
@@ -99,9 +107,9 @@ class Settings:
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict):
-                raise ValueError("settings.json enthaelt kein Objekt")
-        except Exception as exc:  # defekte Datei darf den Start nie verhindern
-            log.warning("settings.json nicht lesbar (%s) - benutze Defaults", exc)
+                raise ValueError("settings.json does not contain an object")
+        except Exception as exc:  # a broken file must never block startup
+            log.warning("settings.json unreadable (%s) - using defaults", exc)
             return cls()
 
         known = {f.name for f in fields(cls)}
@@ -109,11 +117,11 @@ class Settings:
         try:
             return cls(**clean)
         except TypeError as exc:
-            log.warning("settings.json inkompatibel (%s) - benutze Defaults", exc)
+            log.warning("settings.json incompatible (%s) - using defaults", exc)
             return cls()
 
     def save(self, path: Path | None = None) -> None:
-        """Atomarer Write: erst temp-Datei, dann os.replace."""
+        """Atomic write: temp file first, then os.replace."""
         path = path or config_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         payload = json.dumps(asdict(self), indent=2, ensure_ascii=False)

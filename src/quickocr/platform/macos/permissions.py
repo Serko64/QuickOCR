@@ -1,23 +1,25 @@
-"""Berechtigungen unter macOS.
+"""Permissions on macOS.
 
-Zwei sind relevant:
+Two are relevant:
 
-* **Bildschirmaufnahme** - ohne sie liefert Quartz ein Bild des Schreibtisch-
-  hintergrunds statt der Fenster. Der Effekt ist tueckisch, weil nichts
-  fehlschlaegt; es kommt nur kein Text heraus. Deshalb wird die Berechtigung
-  aktiv geprueft, bevor das Overlay erscheint.
-* **Bedienungshilfen** - nur noetig, wenn der Carbon-Hotkey nicht greift und
-  der NSEvent-Fallback einspringt.
+* **Screen recording** - without it, Quartz returns an image of the desktop
+  background instead of the windows. The effect is treacherous because
+  nothing fails outright; text just never comes out. That's why the
+  permission is actively checked before the overlay appears.
+* **Accessibility** - only needed if the Carbon hotkey doesn't work and the
+  NSEvent fallback kicks in.
 
-``CGRequestScreenCaptureAccess`` zeigt den Systemdialog genau einmal pro
-Programm. Danach fuehrt nur noch der Weg ueber die Systemeinstellungen, den
-`open_settings()` direkt oeffnet.
+``CGRequestScreenCaptureAccess`` shows the system dialog exactly once per
+app. After that, the only way forward is System Settings, which
+`open_settings()` opens directly.
 """
 
 from __future__ import annotations
 
 import logging
 import subprocess
+
+from PySide6.QtCore import QCoreApplication
 
 log = logging.getLogger(__name__)
 
@@ -38,10 +40,10 @@ class MacPermissions:
 
             return bool(CGPreflightScreenCaptureAccess())
         except ImportError:
-            log.warning("pyobjc fehlt - Berechtigung kann nicht geprueft werden")
+            log.warning("pyobjc missing - cannot check permission")
             return True
         except Exception as exc:  # pragma: no cover
-            log.warning("Pruefung der Aufnahmeberechtigung fehlgeschlagen: %s", exc)
+            log.warning("Checking screen recording permission failed: %s", exc)
             return True
 
     def request_screen_capture(self) -> None:
@@ -50,7 +52,7 @@ class MacPermissions:
 
             CGRequestScreenCaptureAccess()
         except Exception as exc:  # pragma: no cover
-            log.warning("Berechtigungsdialog nicht anzeigbar: %s", exc)
+            log.warning("Could not show permission dialog: %s", exc)
 
     def check_accessibility(self) -> bool:
         try:
@@ -69,11 +71,12 @@ class MacPermissions:
         try:
             subprocess.run(["/usr/bin/open", url], check=False, timeout=10)
         except (OSError, subprocess.TimeoutExpired) as exc:  # pragma: no cover
-            log.warning("Systemeinstellungen nicht zu oeffnen: %s", exc)
+            log.warning("Could not open System Settings: %s", exc)
 
     def explain(self, kind: str) -> str:
         if kind == "screen_capture":
-            return (
+            return QCoreApplication.translate(
+                "Permissions",
                 "QuickOCR braucht die Berechtigung zur Bildschirmaufnahme, um "
                 "den ausgewaehlten Bereich lesen zu koennen.\n\n"
                 "Systemeinstellungen > Datenschutz & Sicherheit > "
@@ -81,16 +84,17 @@ class MacPermissions:
                 "Danach muss QuickOCR einmal neu gestartet werden - macOS "
                 "uebernimmt die Aenderung erst beim naechsten Start.\n\n"
                 "Die Aufnahme bleibt auf diesem Rechner: die Texterkennung "
-                "laeuft vollstaendig lokal, es wird nichts hochgeladen."
+                "laeuft vollstaendig lokal, es wird nichts hochgeladen.",
             )
         if kind == "accessibility":
-            return (
+            return QCoreApplication.translate(
+                "Permissions",
                 "Fuer diese Tastenkombination braucht QuickOCR die "
                 "Bedienungshilfen-Berechtigung.\n\n"
                 "Systemeinstellungen > Datenschutz & Sicherheit > "
                 "Bedienungshilfen > QuickOCR aktivieren.\n\n"
                 "Tipp: Die meisten Kombinationen funktionieren auch ohne diese "
                 "Berechtigung - probiere eine andere, wenn du sie nicht "
-                "erteilen moechtest."
+                "erteilen moechtest.",
             )
         return ""

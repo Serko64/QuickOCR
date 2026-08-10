@@ -1,8 +1,8 @@
-"""Einstellungsdialog.
+"""Settings dialog.
 
-Der Dialog arbeitet auf einer Kopie der Settings; erst "Speichern" uebernimmt
-sie. Dadurch laesst sich jederzeit gefahrlos abbrechen, ohne dass ein halb
-angewandter Zustand zurueckbleibt.
+The dialog operates on a copy of the settings; only "Save" applies it. That
+means it's always safe to cancel, without leaving behind a half-applied
+state.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from quickocr import APP_NAME, APP_VERSION
 from quickocr.core.config.settings import Settings, cache_dir, config_path
 from quickocr.core.ocr import models as model_registry
+from quickocr.core.ocr.models import tr_language_label, tr_tier_description, tr_tier_label
 from quickocr.platform.base import Hotkey, HotkeyError
 from quickocr.ui.icons import app_icon
 from quickocr.ui.settings.hotkey_edit import HotkeyEdit
@@ -41,7 +42,7 @@ def _hint(text: str) -> QLabel:
 
 
 class SettingsDialog(QDialog):
-    """Aenderungen werden erst beim Speichern per `settings_saved` verteilt."""
+    """Changes are only broadcast via `settings_saved` when saved."""
 
     settings_saved = Signal(object)
     cache_cleared = Signal()
@@ -50,21 +51,21 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self._settings = settings.copy()
 
-        self.setWindowTitle(f"{APP_NAME} - Einstellungen")
+        self.setWindowTitle(self.tr("{0} - Einstellungen").format(APP_NAME))
         self.setWindowIcon(app_icon())
         self.setMinimumWidth(480)
 
         tabs = QTabWidget()
-        tabs.addTab(self._general_tab(), "Allgemein")
-        tabs.addTab(self._ocr_tab(), "Texterkennung")
-        tabs.addTab(self._advanced_tab(), "Erweitert")
-        tabs.addTab(self._about_tab(), "Ueber")
+        tabs.addTab(self._general_tab(), self.tr("Allgemein"))
+        tabs.addTab(self._ocr_tab(), self.tr("Texterkennung"))
+        tabs.addTab(self._advanced_tab(), self.tr("Erweitert"))
+        tabs.addTab(self._about_tab(), self.tr("Ueber"))
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.button(QDialogButtonBox.StandardButton.Save).setText("Speichern")
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Abbrechen")
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText(self.tr("Speichern"))
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(self.tr("Abbrechen"))
         buttons.accepted.connect(self._on_save)
         buttons.rejected.connect(self.reject)
 
@@ -72,27 +73,43 @@ class SettingsDialog(QDialog):
         layout.addWidget(tabs)
         layout.addWidget(buttons)
 
-    # ------------------------------------------------------------ Register
+    # ---------------------------------------------------------------- Tabs
 
     def _general_tab(self) -> QWidget:
         page = QWidget()
         form = QFormLayout(page)
 
         self._hotkey_edit = HotkeyEdit(self._settings.hotkey)
-        form.addRow("Tastenkombination", self._hotkey_edit)
-        form.addRow("", _hint("Wirkt systemweit, auch wenn QuickOCR im Hintergrund laeuft."))
+        form.addRow(self.tr("Tastenkombination"), self._hotkey_edit)
+        form.addRow(
+            "", _hint(self.tr("Wirkt systemweit, auch wenn QuickOCR im Hintergrund laeuft."))
+        )
 
-        self._auto_copy = QCheckBox("Erkannten Text automatisch in die Zwischenablage kopieren")
+        self._auto_copy = QCheckBox(
+            self.tr("Erkannten Text automatisch in die Zwischenablage kopieren")
+        )
         self._auto_copy.setChecked(self._settings.auto_copy)
         form.addRow(self._auto_copy)
 
-        self._notifications = QCheckBox("Benachrichtigung nach erfolgreicher Erkennung")
+        self._notifications = QCheckBox(self.tr("Benachrichtigung nach erfolgreicher Erkennung"))
         self._notifications.setChecked(self._settings.show_notifications)
         form.addRow(self._notifications)
 
-        self._autostart = QCheckBox("QuickOCR beim Anmelden starten")
+        self._autostart = QCheckBox(self.tr("QuickOCR beim Anmelden starten"))
         self._autostart.setChecked(self._settings.launch_at_login)
         form.addRow(self._autostart)
+
+        self._ui_language = QComboBox()
+        self._ui_language.addItem(self.tr("Deutsch"), "de")
+        self._ui_language.addItem(self.tr("Englisch"), "en")
+        self._ui_language.setCurrentIndex(
+            max(0, self._ui_language.findData(self._settings.ui_language))
+        )
+        form.addRow(self.tr("Oberflaechensprache"), self._ui_language)
+        form.addRow(
+            "",
+            _hint(self.tr("Wird erst nach einem Neustart von QuickOCR wirksam.")),
+        )
 
         return page
 
@@ -102,45 +119,47 @@ class SettingsDialog(QDialog):
 
         self._tier = QComboBox()
         for key, tier in model_registry.MODEL_TIERS.items():
-            self._tier.addItem(tier.label, key)
+            self._tier.addItem(tr_tier_label(tier), key)
         self._tier.setCurrentIndex(max(0, self._tier.findData(self._settings.model_tier)))
         self._tier.currentIndexChanged.connect(self._update_tier_hint)
-        form.addRow("Modell", self._tier)
+        form.addRow(self.tr("Modell"), self._tier)
 
         self._tier_hint = _hint("")
         form.addRow("", self._tier_hint)
 
         self._language = QComboBox()
         for key, pack in model_registry.LANGUAGE_PACKS.items():
-            self._language.addItem(pack.label, key)
+            self._language.addItem(tr_language_label(pack), key)
         self._language.setCurrentIndex(max(0, self._language.findData(self._settings.language)))
         self._language.currentIndexChanged.connect(self._update_tier_hint)
-        form.addRow("Sprache", self._language)
+        form.addRow(self.tr("Sprache"), self._language)
 
         self._preprocessing = QComboBox()
-        self._preprocessing.addItem("Automatisch (empfohlen)", "auto")
-        self._preprocessing.addItem("Aus", "off")
-        self._preprocessing.addItem("Immer alle Schritte", "force")
+        self._preprocessing.addItem(self.tr("Automatisch (empfohlen)"), "auto")
+        self._preprocessing.addItem(self.tr("Aus"), "off")
+        self._preprocessing.addItem(self.tr("Immer alle Schritte"), "force")
         self._preprocessing.setCurrentIndex(
             max(0, self._preprocessing.findData(self._settings.preprocessing_mode))
         )
-        form.addRow("Bildaufbereitung", self._preprocessing)
+        form.addRow(self.tr("Bildaufbereitung"), self._preprocessing)
         form.addRow(
             "",
             _hint(
-                "Automatisch skaliert kleine Schrift hoch und hebt den Kontrast nur "
-                "dann an, wenn die Vorlage es braucht."
+                self.tr(
+                    "Automatisch skaliert kleine Schrift hoch und hebt den Kontrast nur "
+                    "dann an, wenn die Vorlage es braucht."
+                )
             ),
         )
 
         self._join_lines = QComboBox()
-        self._join_lines.addItem("Intelligent (Absaetze zusammenfassen)", "smart")
-        self._join_lines.addItem("Zeilen originalgetreu behalten", "newline")
-        self._join_lines.addItem("Alles in eine Zeile", "space")
+        self._join_lines.addItem(self.tr("Intelligent (Absaetze zusammenfassen)"), "smart")
+        self._join_lines.addItem(self.tr("Zeilen originalgetreu behalten"), "newline")
+        self._join_lines.addItem(self.tr("Alles in eine Zeile"), "space")
         self._join_lines.setCurrentIndex(
             max(0, self._join_lines.findData(self._settings.join_lines))
         )
-        form.addRow("Zeilenumbrueche", self._join_lines)
+        form.addRow(self.tr("Zeilenumbrueche"), self._join_lines)
 
         self._update_tier_hint()
         return page
@@ -149,31 +168,33 @@ class SettingsDialog(QDialog):
         page = QWidget()
         form = QFormLayout(page)
 
-        self._preload = QCheckBox("Modell beim Start vorladen")
+        self._preload = QCheckBox(self.tr("Modell beim Start vorladen"))
         self._preload.setChecked(self._settings.preload_model)
         form.addRow(self._preload)
         form.addRow(
             "",
             _hint(
-                "Macht die erste Erkennung genauso schnell wie jede weitere, "
-                "belegt dafuer dauerhaft etwas Arbeitsspeicher."
+                self.tr(
+                    "Macht die erste Erkennung genauso schnell wie jede weitere, "
+                    "belegt dafuer dauerhaft etwas Arbeitsspeicher."
+                )
             ),
         )
 
         self._provider = QComboBox()
-        self._provider.addItem("Automatisch", "auto")
-        self._provider.addItem("Nur CPU", "cpu")
-        self._provider.addItem("GPU bevorzugen", "gpu")
+        self._provider.addItem(self.tr("Automatisch"), "auto")
+        self._provider.addItem(self.tr("Nur CPU"), "cpu")
+        self._provider.addItem(self.tr("GPU bevorzugen"), "gpu")
         self._provider.setCurrentIndex(
             max(0, self._provider.findData(self._settings.execution_provider))
         )
-        form.addRow("Berechnung", self._provider)
+        form.addRow(self.tr("Berechnung"), self._provider)
 
-        clear_button = QPushButton("Modell-Cache loeschen")
+        clear_button = QPushButton(self.tr("Modell-Cache loeschen"))
         clear_button.clicked.connect(self.cache_cleared)
         form.addRow(clear_button)
-        form.addRow("", _hint(f"Cache: {cache_dir()}"))
-        form.addRow("", _hint(f"Einstellungen: {config_path()}"))
+        form.addRow("", _hint(self.tr("Cache: {0}").format(cache_dir())))
+        form.addRow("", _hint(self.tr("Einstellungen: {0}").format(config_path())))
 
         return page
 
@@ -187,20 +208,22 @@ class SettingsDialog(QDialog):
 
         layout.addWidget(
             _hint(
-                "Bildschirmtext erkennen und in die Zwischenablage kopieren.\n\n"
-                "Die Texterkennung laeuft vollstaendig lokal auf diesem Geraet. "
-                "Es werden keine Screenshots und keine Texte an einen Server "
-                "gesendet - nach dem einmaligen Modell-Download arbeitet "
-                "QuickOCR komplett offline.\n\n"
-                "Modelle: PaddleOCR (PP-OCRv5 / PP-OCRv6) im ONNX-Format, "
-                "ausgefuehrt mit ONNX Runtime. Lizenz Apache 2.0.\n\n"
-                "QuickOCR selbst steht ebenfalls unter der Apache-2.0-Lizenz."
+                self.tr(
+                    "Bildschirmtext erkennen und in die Zwischenablage kopieren.\n\n"
+                    "Die Texterkennung laeuft vollstaendig lokal auf diesem Geraet. "
+                    "Es werden keine Screenshots und keine Texte an einen Server "
+                    "gesendet - nach dem einmaligen Modell-Download arbeitet "
+                    "QuickOCR komplett offline.\n\n"
+                    "Modelle: PaddleOCR (PP-OCRv5 / PP-OCRv6) im ONNX-Format, "
+                    "ausgefuehrt mit ONNX Runtime. Lizenz Apache 2.0.\n\n"
+                    "QuickOCR selbst steht ebenfalls unter der Apache-2.0-Lizenz."
+                )
             )
         )
         layout.addStretch(1)
         return page
 
-    # -------------------------------------------------------------- Logik
+    # --------------------------------------------------------------- Logic
 
     def _update_tier_hint(self) -> None:
         tier_key = self._tier.currentData()
@@ -209,10 +232,10 @@ class SettingsDialog(QDialog):
         if tier is None:
             return
 
-        text = tier.description
+        text = tr_tier_description(tier)
         resolved = model_registry.resolve(tier_key, language_key)
         if resolved.notes:
-            text += "\n\nHinweis: " + " ".join(resolved.notes)
+            text += "\n\n" + self.tr("Hinweis:") + " " + " ".join(resolved.notes)
         self._tier_hint.setText(text)
 
     def _on_save(self) -> None:
@@ -221,7 +244,7 @@ class SettingsDialog(QDialog):
             Hotkey.parse(hotkey_text)
         except HotkeyError as exc:
             self._hotkey_edit.setFocus()
-            self._tier_hint.setText(f"Tastenkombination ungueltig: {exc}")
+            self._tier_hint.setText(self.tr("Tastenkombination ungueltig: {0}").format(exc))
             return
 
         self._settings.hotkey = hotkey_text
@@ -234,6 +257,7 @@ class SettingsDialog(QDialog):
         self._settings.join_lines = self._join_lines.currentData()
         self._settings.preload_model = self._preload.isChecked()
         self._settings.execution_provider = self._provider.currentData()
+        self._settings.ui_language = self._ui_language.currentData()
         self._settings.validate()
 
         self.settings_saved.emit(self._settings)

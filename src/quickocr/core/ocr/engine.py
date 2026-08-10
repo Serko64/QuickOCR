@@ -1,7 +1,7 @@
-"""OCR-Engine: haelt genau eine RapidOCR-Instanz warm und liefert Text.
+"""OCR engine: keeps a single RapidOCR instance warm and returns text.
 
-Diese Klasse ist bewusst Qt-frei. Threading, Signale und UI liegen in
-`core.ocr.worker`; hier steht nur die reine Inferenz.
+This class is deliberately Qt-free. Threading, signals, and UI live in
+`core.ocr.worker`; this file holds only the plain inference logic.
 """
 
 from __future__ import annotations
@@ -14,10 +14,11 @@ from pathlib import Path
 from typing import Callable
 
 import numpy as np
+from PySide6.QtCore import QCoreApplication
 
 from quickocr.core.config.settings import Settings, models_dir
 from quickocr.core.ocr import models as model_registry
-from quickocr.core.ocr.models import ResolvedModel
+from quickocr.core.ocr.models import ResolvedModel, tr_tier_label
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ log = logging.getLogger(__name__)
 class TextLine:
     text: str
     confidence: float
-    #: Bounding-Box als 4 Punkte (x, y) im Bild des OCR-Aufrufs
+    #: Bounding box as 4 points (x, y) in the OCR call's image
     box: list[tuple[float, float]] = field(default_factory=list)
 
     @property
@@ -62,22 +63,22 @@ class OcrResult:
 
 
 class OcrError(RuntimeError):
-    """Modell konnte nicht geladen oder Inferenz nicht ausgefuehrt werden."""
+    """Model could not be loaded or inference could not be run."""
 
 
 def _default_threads() -> int:
-    """Threadzahl fuer onnxruntime.
+    """Thread count for onnxruntime.
 
-    Messung auf einem 6-Kern-Rechner: eine feste, moderate Zahl war spuerbar
-    stabiler als das Default `-1` (das alle logischen Kerne nimmt und dabei
-    mit dem UI-Thread konkurriert).
+    Measured on a 6-core machine: a fixed, moderate number was noticeably
+    more stable than the default `-1` (which grabs all logical cores and
+    ends up competing with the UI thread).
     """
     cores = os.cpu_count() or 4
     return max(2, min(8, cores))
 
 
 class OcrEngine:
-    """Laedt das Modell genau einmal und haelt die ONNX-Session im Speicher."""
+    """Loads the model exactly once and keeps the ONNX session in memory."""
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
@@ -85,7 +86,7 @@ class OcrEngine:
         self._resolved: ResolvedModel | None = None
         self._model_root = models_dir()
 
-    # -------------------------------------------------------------- Zustand
+    # ---------------------------------------------------------------- State
 
     @property
     def resolved(self) -> ResolvedModel:
@@ -104,14 +105,14 @@ class OcrEngine:
         return f"{r.ocr_version} {r.rec_model_type} / {r.language.label}"
 
     def is_cached(self) -> bool:
-        """Liegen die Modelldateien schon lokal? Bestimmt, ob ein Download noetig ist."""
+        """Are the model files already local? Determines whether a download is needed."""
         if not self._model_root.exists():
             return False
         names = [p.name for p in self._model_root.rglob("*.onnx")]
         return all(any(token in name for name in names) for token in self.resolved.cache_tokens)
 
     def apply_settings(self, settings: Settings) -> bool:
-        """Neue Settings uebernehmen. Gibt True zurueck, wenn ein Reload noetig ist."""
+        """Apply new settings. Returns True if a reload is needed."""
         old = self._settings
         self._settings = settings
         needs_reload = (
@@ -127,10 +128,10 @@ class OcrEngine:
     def unload(self) -> None:
         self._ocr = None
 
-    # --------------------------------------------------------------- Laden
+    # ------------------------------------------------------------- Loading
 
     def load(self, progress: Callable[[str], None] | None = None) -> None:
-        """Modell laden (und beim ersten Mal herunterladen). Idempotent."""
+        """Load the model (downloading it on first use). Idempotent."""
         if self._ocr is not None:
             return
 
@@ -141,23 +142,31 @@ class OcrEngine:
 
         resolved = self.resolved
         if not self.is_cached():
-            report(f"Lade OCR-Modell herunter ({resolved.tier.label}) ...")
+            report(
+                QCoreApplication.translate("OcrEngine", "Lade OCR-Modell herunter ({0}) ...").format(
+                    tr_tier_label(resolved.tier)
+                )
+            )
         else:
-            report("OCR-Modell wird initialisiert ...")
+            report(QCoreApplication.translate("OcrEngine", "OCR-Modell wird initialisiert ..."))
 
         self._model_root.mkdir(parents=True, exist_ok=True)
 
         try:
             from rapidocr import RapidOCR
-        except ImportError as exc:  # pragma: no cover - Abhaengigkeit fehlt
-            raise OcrError(f"rapidocr ist nicht installiert: {exc}") from exc
+        except ImportError as exc:  # pragma: no cover - dependency missing
+            raise OcrError(
+                QCoreApplication.translate("OcrEngine", "rapidocr ist nicht installiert: {0}").format(
+                    exc
+                )
+            ) from exc
 
         params = resolved.to_rapidocr_params(
             use_cls=self._settings.model_tier != "fast",
             threads=_default_threads(),
         )
-        # Modelle in unserem eigenen Cache ablegen, nicht in site-packages -
-        # sonst gingen sie bei jedem Update der Anwendung verloren.
+        # Store models in our own cache, not in site-packages - otherwise
+        # they'd be lost on every app update.
         params["Global.model_root_dir"] = str(self._model_root)
         params.update(self._provider_params())
 
@@ -168,15 +177,15 @@ class OcrEngine:
             raise OcrError(self._explain_load_failure(exc)) from exc
 
         log.info(
-            "Modell geladen: %s in %.2f s (%s)",
+            "Model loaded: %s in %.2f s (%s)",
             self.model_label(),
             time.time() - started,
             self._model_root,
         )
-        report("OCR-Modell bereit.")
+        report(QCoreApplication.translate("OcrEngine", "OCR-Modell bereit."))
 
     def _provider_params(self) -> dict[str, object]:
-        """GPU-Beschleunigung nur, wenn ausdruecklich gewuenscht und verfuegbar."""
+        """GPU acceleration only when explicitly requested and available."""
         mode = self._settings.execution_provider
         if mode == "cpu":
             return {}
@@ -200,29 +209,33 @@ class OcrEngine:
                 ),
             }
         if mode == "gpu":
-            log.warning("Keine GPU-Provider verfuegbar - CPU wird verwendet.")
+            log.warning("No GPU provider available - falling back to CPU.")
         return {}
 
     @staticmethod
     def _explain_load_failure(exc: Exception) -> str:
         text = str(exc).lower()
         if any(k in text for k in ("connection", "timed out", "resolve", "network", "ssl")):
-            return (
+            return QCoreApplication.translate(
+                "OcrEngine",
                 "Das OCR-Modell konnte nicht heruntergeladen werden. "
                 "Pruefe die Internetverbindung - der Download ist nur beim ersten "
-                "Start noetig, danach arbeitet QuickOCR vollstaendig offline."
+                "Start noetig, danach arbeitet QuickOCR vollstaendig offline.",
             )
         if "sha256" in text or "checksum" in text:
-            return (
+            return QCoreApplication.translate(
+                "OcrEngine",
                 "Die heruntergeladene Modelldatei ist beschaedigt. "
-                f"Loesche den Ordner {models_dir()} und starte QuickOCR neu."
-            )
-        return f"OCR-Modell konnte nicht geladen werden: {exc}"
+                "Loesche den Ordner {0} und starte QuickOCR neu.",
+            ).format(models_dir())
+        return QCoreApplication.translate(
+            "OcrEngine", "OCR-Modell konnte nicht geladen werden: {0}"
+        ).format(exc)
 
-    # ------------------------------------------------------------ Inferenz
+    # --------------------------------------------------------------- Inference
 
     def run(self, image: np.ndarray) -> OcrResult:
-        """OCR auf einem BGR-Bild ausfuehren. Blockiert - gehoert in den Worker-Thread."""
+        """Run OCR on a BGR image. Blocks - belongs on the worker thread."""
         if image is None or image.size == 0:
             return OcrResult(lines=[], duration_ms=0, model_label=self.model_label())
 
@@ -233,7 +246,9 @@ class OcrEngine:
         try:
             raw = self._ocr(image)
         except Exception as exc:
-            raise OcrError(f"OCR fehlgeschlagen: {exc}") from exc
+            raise OcrError(
+                QCoreApplication.translate("OcrEngine", "OCR fehlgeschlagen: {0}").format(exc)
+            ) from exc
         duration_ms = int((time.time() - started) * 1000)
 
         return OcrResult(
@@ -244,10 +259,10 @@ class OcrEngine:
 
     @staticmethod
     def _to_lines(raw: object) -> list[TextLine]:
-        """RapidOCR-Ausgabe in unsere Struktur uebersetzen.
+        """Translate RapidOCR's output into our structure.
 
-        Die Ausgabe ist je nach aktivierten Teilschritten unterschiedlich
-        befuellt; fehlende Felder werden hier neutral behandelt statt zu werfen.
+        The output is populated differently depending on which sub-steps are
+        enabled; missing fields are handled gracefully here instead of raising.
         """
         texts = getattr(raw, "txts", None)
         if not texts:
@@ -270,7 +285,7 @@ class OcrEngine:
 
 
 def clear_model_cache() -> int:
-    """Alle geladenen Modelldateien loeschen. Gibt die Zahl der Dateien zurueck."""
+    """Delete all downloaded model files. Returns the number of files removed."""
     root: Path = models_dir()
     if not root.exists():
         return 0
@@ -283,5 +298,5 @@ def clear_model_cache() -> int:
             elif path.is_dir():
                 path.rmdir()
         except OSError as exc:
-            log.warning("Konnte %s nicht loeschen: %s", path, exc)
+            log.warning("Could not delete %s: %s", path, exc)
     return count
